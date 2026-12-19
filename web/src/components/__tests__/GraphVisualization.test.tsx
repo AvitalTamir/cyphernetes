@@ -62,6 +62,25 @@ describe('GraphVisualization Component', () => {
     expect(neighbor.id).toBe('east/Service/dev/api');
   });
 
+  test('draws a single arrow from the consumer and clears inspection when it disappears', () => {
+    const config = { Kind: 'ConfigMap', Name: 'settings' };
+    const edge = { From: 'ConfigMap/settings', To: 'Deployment/checkout', Type: 'CONFIGMAP_INSPEC_DEPLOYMENTS' };
+    const data = JSON.stringify({
+      Nodes: [config, { Kind: 'Deployment', Name: 'checkout' }],
+      Edges: [edge, { ...edge, From: edge.To, To: edge.From }],
+    });
+    const onNodeHover = vi.fn();
+    const view = render(<GraphVisualization data={data} onNodeHover={onNodeHover} />);
+    fireEvent.click(view.getByRole('button', {name: edge.To}));
+    const [consumer, dependency] = onNodeHover.mock.calls[0][0];
+    expect(consumer.links).toHaveLength(1);
+    expect(consumer.links[0].source).toBe(consumer);
+    expect(consumer.links[0].target).toBe(dependency);
+    view.rerender(<GraphVisualization data={JSON.stringify({Nodes: [config]})} onNodeHover={onNodeHover} />);
+    expect(onNodeHover).toHaveBeenLastCalledWith(new Set());
+    expect(view.queryByRole('complementary')).toBeNull();
+  });
+
   test('inspects every trace route to one backend and expands only the chosen kind', async () => {
     const service = { Id: 'service', Kind: 'Service', Namespace: 'shop', Name: 'checkout' };
     const edge = { From: 'Ingress/shop/store', To: 'Service/shop/checkout', Type: 'ROUTE' };
@@ -87,7 +106,10 @@ describe('GraphVisualization Component', () => {
     fireEvent.change(select, { target: { value: 'deployments.apps' } });
     expect(onExpand).not.toHaveBeenCalled();
     fireEvent.click(details.getByRole('button', { name: 'Expand' }));
-    expect(onExpand).toHaveBeenCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps) RETURN a, b');
+    expect(onExpand).toHaveBeenCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps {namespace: "shop"}) RETURN a, b');
+    view.rerender(<GraphVisualization allNamespaces data={data} onNodeHover={onNodeHover} onExpand={onExpand} />);
+    fireEvent.click(details.getByRole('button', { name: 'Expand' }));
+    expect(onExpand).toHaveBeenLastCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps) RETURN a, b');
     fireEvent.click(details.getByRole('button', { name: 'Close details' }));
     expect(view.queryByRole('complementary')).toBeNull();
     expect(onNodeHover).toHaveBeenLastCalledWith(new Set());

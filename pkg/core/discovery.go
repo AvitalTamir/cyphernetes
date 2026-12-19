@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -48,6 +50,27 @@ func (q *QueryExecutor) RelationshipRules() ([]RelationshipRule, error) {
 		return nil, err
 	}
 	return q.discovery.full, nil
+}
+
+// knownRules includes discovered relationships without fetching other schemas.
+func (q *QueryExecutor) knownRules() []RelationshipRule {
+	d := q.discovery
+	if d == nil {
+		return GetRelationshipRules()
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.full != nil {
+		return d.full
+	}
+	rules := slices.Clip(d.base)
+	for _, pair := range d.pairs {
+		rules = append(rules, pair...)
+	}
+	slices.SortFunc(rules[len(d.base):], func(a, b RelationshipRule) int {
+		return strings.Compare(string(a.Relationship), string(b.Relationship))
+	})
+	return rules
 }
 
 // Prefer explicit rules consistently, even after an unrelated wildcard query.

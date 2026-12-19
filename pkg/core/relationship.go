@@ -59,21 +59,24 @@ func matchRelationshipPairs(resourcesA, resourcesB []map[string]interface{}, rul
 	var pairs []relationshipPair
 	for _, source := range a {
 		for _, target := range b {
-			for i, criterion := range rule.MatchCriteria {
-				if !matchRelationshipFields(source, target, criterion, i) {
-					continue
-				}
-				pair := relationshipPair{Left: source.object, Right: target.object, Criterion: criterion}
-				if direction == Left {
-					pair.Left, pair.Right = pair.Right, pair.Left
-					pair.Reversed = true
-				}
+			if pair, ok := matchPair(source, target, rule, direction == Left); ok {
 				pairs = append(pairs, pair)
-				break
 			}
 		}
 	}
 	return pairs
+}
+
+func matchPair(a, b relationshipResource, rule RelationshipRule, reversed bool) (relationshipPair, bool) {
+	for i, criterion := range rule.MatchCriteria {
+		if matchRelationshipFields(a, b, criterion, i) {
+			if reversed {
+				a, b = b, a
+			}
+			return relationshipPair{Left: a.object, Right: b.object, Criterion: criterion, Reversed: reversed}, true
+		}
+	}
+	return relationshipPair{}, false
 }
 
 func InitializeRelationships(specs map[string][]string, p provider.Provider) {

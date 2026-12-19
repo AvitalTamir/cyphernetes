@@ -140,13 +140,13 @@ func TestVariablePathReads(t *testing.T) {
 	}
 }
 
-func TestVariablePathLimit(t *testing.T) {
-	// Four Services selecting the same 15 Pods produce 65,520 five-hop paths.
+func densePathExecutor(t *testing.T, services, pods int) *QueryExecutor {
+	t.Helper()
 	var docs strings.Builder
-	for i := range 4 {
+	for i := range services {
 		fmt.Fprintf(&docs, "---\napiVersion: v1\nkind: Service\nmetadata: {name: s%d}\nspec: {selector: {app: shop}}\n", i)
 	}
-	for i := range 15 {
+	for i := range pods {
 		fmt.Fprintf(&docs, "---\napiVersion: v1\nkind: Pod\nmetadata: {name: p%02d, labels: {app: shop}}\n", i)
 	}
 	p, err := manifest.Parse([]byte(docs.String()))
@@ -154,6 +154,21 @@ func TestVariablePathLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, _ := NewQueryExecutor(p)
+	return q
+}
+
+func TestVariablePathDensePage(t *testing.T) {
+	// One million potential pairs, but a single source fills the page.
+	q := densePathExecutor(t, 1000, 1000)
+	result := executeTestQuery(t, q, "MATCH (s:Service)-[*1]->(p:Pod) RETURN p.metadata.name LIMIT 1")
+	if len(result.Graph.Edges) != 1 {
+		t.Fatal("expected one path")
+	}
+}
+
+func TestVariablePathLimit(t *testing.T) {
+	// Four Services selecting the same 15 Pods produce 65,520 five-hop paths.
+	q := densePathExecutor(t, 4, 15)
 	const deep = "MATCH (s:Service)-[*5]->(p:Pod) RETURN p.metadata.name AS name"
 	result := executeTestQuery(t, q, deep+" SKIP 1 LIMIT 1")
 	if len(result.Graph.Edges) != 5 {

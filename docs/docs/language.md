@@ -4,168 +4,71 @@ sidebar_position: 3
 
 # Language
 
-A query describes resources and the relationships between them. Try the examples in the [playground](/playground) or use `cyphernetes query -f docs/static/playground/shop.yaml` from the repository root.
+`MATCH` finds Kubernetes resources that fit a pattern. `RETURN` selects the fields to display. Try this query in the [playground](/playground) or run it from the repository root.
 
-## Node Patterns
-
-In Cyphernetes, we draw patterns of resources using ASCII-art, using parentheses to denote nodes and arrows to denote relationships.
-
-Let's draw a circle using parenthesis:
-
-```graphql
-()
+```bash
+cyphernetes query -f docs/static/playground/shop.yaml \
+  'MATCH (s:Service {name: "catalog"})->(p:Pod) RETURN p.metadata.name'
 ```
 
-This is called a _node_. Nodes are the basic building blocks of the Kubernetes resource graph.
-Nodes are usually not empty. They tend to look more like this:
+The `catalog` Service selects two Pods, `catalog-1` and `catalog-preview-1`.
 
-```graphql
-(p:Pod)
-```
+## Node patterns
 
-This node contains a _variable_ (in this example it's called `p`), followed by a colon, followed by a _label_ (in our case, it's `Pod`).
-We assign variable names to nodes so we can refer to them later in the query. Labels are used to specify the node's Kubernetes resource kind.
+In `(p:Pod)`, `p` is a variable and `Pod` is its resource kind. Variable names are case-sensitive. Kinds accept singular names, plurals and short names, so `Pod`, `pods` and `po` refer to the same kind.
 
-> 💡 Variable names are allowed to be mixed-case and have any length. Labels may also be mixed-case.
-> Unlike labels, variable names are case-sensitive, so `(d:Deployment)` and `(D:Deployment)` are not the same.
-
-Now, imagine a flow chart where each node represents a Kubernetes resource, and the edges (arrows) between them represent the relationships between the resources:
-
-```graphql
-(d:Deployment)->(s:Service)
-```
-
-This is Cyphernetes in a nutshell. You draw a pattern of the resources you want to work with, Cyphernetes will then match all instances of this pattern on the current context, and translate it into the appropriate Kubernetes API calls. The arrow `->` is used to express a relationship between two nodes.
-This pattern will match all Deployments that are exposed by a Service. It will not match Deployments that are not exposed, or Services that do not expose any Deployments.
-
-This is a key feature of Cypher (and Cyphernetes): **We act on patterns** - and only select resources that exactly match the patterns we draw.
-
-> 💡 When specifying the label we can use the resource's singular name, plural name or shortname, just like in kubectl.
-> Unlike kubectl, labels in Cyphernetes are case-insensitive, so `(p:Pod)`, `(p:POD)`, `(p:pod)`, `(p:pods)`, `(p:po)` etc. are all legal and mean the same.
-> This document adheres to a convention of using minified, lowercase variable names and CamelCase, singular-name labels i.e. `(d:Deployment)`, `(rs:ReplicaSet)` - however this is completely up to the user.
-
-When you reuse a variable, each occurrence refers to the same resource. A selector on any occurrence applies to the whole pattern. Put all selectors for that variable together. Conflicting kinds or selectors stop the query before any changes are made.
+An arrow connects two nodes. Reusing a variable ties two patterns to the same resource. Here the Pod and the Ingress must both connect to the `catalog` Service.
 
 ```graphql
 MATCH (s:Service)->(p:Pod), (s:Service {name: "catalog"})->(i:Ingress)
 RETURN i.metadata.name, s.metadata.name, p.metadata.name
 ```
 
-## Reading Resources from the Graph
+Put all selectors for a variable together. A selector on any occurrence applies to the whole pattern. Conflicting kinds or selectors stop the query before any changes are made.
 
-To query the Kubernetes resource graph, we use `MATCH`/`RETURN` expressions.
-In the `MATCH` clause we draw a pattern or patterns of resources.
+## Reading resources from the graph
 
-`RETURN` is then used to organize the results. It takes a list of comma-separated JSONPaths, and returns the results in a JSON object, allowing us to easily craft a custom payload that only contains the fields we need.
-
-> 💡 Note that the names of resources are always returned in the special `name` field, even when not specified in the `RETURN` clause.
+Select fields with JSONPaths. Use `AS` to give a field a shorter name.
 
 ```graphql
-// Single-line comments are supported
-/*
-  ...and so are multi-line comments
-*/
-MATCH (d:Deployment) RETURN d.spec.replicas
+// The first container in each preview Pod
+MATCH (p:Pod {track: "preview"})
+RETURN p.spec.containers[0].image AS image
 ```
 
-This query will match all Deployments in the current context and return their desired replica count (as well as their name):
+The CLI returns an array per selected variable and adds the resource name to each projected object.
 
 ```json
 {
-  "d": [
+  "p": [
     {
-      "name": "nginx",
-      "spec": {
-        "replicas": 4
-      },
-    },
-    {
-      "name": "nginx-internal",
-      "spec": {
-        "replicas": 2
-      },
-    }
-  ]
-}
-```
-Let's do one more:
-
-```graphql
-MATCH (d:Deployment)
-RETURN d.metadata.labels,
-       d.spec.replicas
-```
-
-This query will match all Deployments in the current context, and return a custom payload containing the fields we asked for:
-
-
-```json
-{
-  "d": [
-    {
-      "metadata": {
-        "labels": {
-          "app": "nginx",
-        },
-      },
-      "name": "nginx",
-      "spec": {
-        "replicas": 4
-      }
-    },
-    {
-      "metadata": {
-        "labels": {
-          "app": "nginx",
-        },
-      },
-      "name": "nginx-internal",
-      "spec": {
-        "replicas": 2
-      }
+      "image": "nginx:alpine",
+      "name": "catalog-preview-1"
     }
   ]
 }
 ```
 
-The returned payload is a JSON object that contains a key for every variable defined in the `RETURN` clause.
-Each of these keys' value is a list of Kubernetes resources that matched the respective node pattern in the `MATCH` clause.
-
-> 💡 Unlike kubectl, Cyphernetes will **always return a list** (a JSON array), even if only one or zero resources were matched.
-
-The payload will only include the fields requested in the `RETURN` clause - as well as the `name` field, which is always present. To see the full resource, we simply return the variable name:
-
-```graphql
-MATCH (d:Deployment)
-RETURN d
-```
+Use `RETURN p` for the whole resource. Separate multiple fields with commas. The parser accepts both `//` line comments and `/* … */` block comments.
 
 ## Context
 
-> 💡 Some Cyphernetes programs may allow you to change the default namespace or context using command line arguments and UI elements, but this is beyond the scope of this document which is focused on the Cyphernetes query language itself.
+A live `cyphernetes query` uses the `default` namespace unless you pass `-n NAME` or `-A`. Set `--context NAME` to select a kubeconfig context. [File queries](./offline.md) read all namespaces in the input by default.
 
-By default, Cyphernetes will query the current context (as defined by `kubectl config current-context`).
-If no namespace is specified in the current context, Cyphernetes will default to using the `default` namespace, similar to kubectl.
+### Overriding the default namespace
 
-### Overriding the Default Namespace
-
-You can override the default namespace per node by specifying the `namespace` property in the node's properties:
+Set `namespace` on a node to override the query's namespace for that node. This example reads two independent sets of Deployments.
 
 ```graphql
-MATCH (d:Deployment {namespace: "staging"})->(s:Service)
-RETURN d.metadata.name, s.spec.clusterIP
+MATCH (a:Deployment {namespace: "staging"}), (b:Deployment {namespace: "production"})
+RETURN a.spec.replicas, b.spec.replicas
 ```
 
-You can use this language feature to query resources across namespaces:
+For a path within one namespace, use `-n` so every node has the same scope.
 
-```graphql
-MATCH (d:Deployment {namespace: "staging"}), (d2:Deployment {namespace: "production"})
-RETURN d.spec.replicas, d2.spec.replicas
-```
+### Querying multiple clusters
 
-### Querying Multiple Clusters
-
-Cyphernetes supports querying multiple clusters using the `IN` keyword.
+Use `IN` with kubeconfig context names to run a live query once per context.
 
 ```graphql
 IN staging, production
@@ -173,356 +76,121 @@ MATCH (d:Deployment {name: "coredns", namespace: "kube-system"})
 RETURN d.spec.replicas
 ```
 
-Cyphernetes will run the query for each context in the `IN` clause, and return the results in a single payload.
-The results will be prefixed with the context name, followed by an underscore:
+The result keys are `staging_d` and `production_d`. File queries, the playground, MCP, `EXPLAIN` and automatic refresh in the web client reject `IN`.
 
-```json
-{
-  "staging_d": [
-    {
-      "name": "coredns",
-      "spec": {
-        "replicas": 2
-      }
-    }
-  ],
-  "production_d": [
-    {
-      "name": "coredns",
-      "spec": {
-        "replicas": 2
-      }
-    }
-  ]
-}
-```
+## Advanced pattern matching
 
-## Advanced Pattern Matching
+### Match by name and labels
 
-### Match by Name and Labels
-
-A node may contain an optional set of properties. Node properties let us query the resource by name or by any of it's labels.
+Use `name` and `namespace` (or `metadata.name` and `metadata.namespace`) to select a resource by identity. Other properties match labels. Use string values. Combine a namespace with either a name or labels.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx-internal", app: "nginx"})
-RETURN d.metadata.labels,
-       d.spec.template.spec.containers[0].image
+MATCH (p:Pod {app: "catalog", track: "preview", namespace: "shop"})
+RETURN p.metadata.labels
 ```
 
-(output)
-
-```json
-{
-  "d": [
-    {
-      "metadata": {
-        "labels": {
-          "app": "nginx",
-        },
-      },
-      "name": "nginx-internal",
-      "spec": {
-        "template": {
-          "spec": {
-            "containers[0]": {
-              "image": "nginx"
-            }
-          }
-        }
-      }
-    }
-  ]
-}
-```
-
-### Match by Any Field
-
-Using the `WHERE` clause, we can filter our results by any field in the Kubernetes resource:
+To check both a name and a label, put one condition in `WHERE`.
 
 ```graphql
-MATCH (d:Deployment {app: "nginx", namespace: "default"})
-WHERE d.spec.replicas=4
-RETURN d.spec.replicas
+MATCH (p:Pod {name: "catalog-1"})
+WHERE p.metadata.labels.track = "stable"
+RETURN p.metadata.labels
 ```
 
-(output)
+### Match by any field
 
-```json
-{
-  "d": [
-    {
-      "name": "nginx",
-      "spec": {
-        "replicas": 4
-      }
-    }
-  ]
-}
-```
-
-### Escaping Dots in JSONPaths
-
-Cyphernetes supports escaping dots in JSONPaths using a backslash. This is useful when querying resources that have dots in their field names.
+Use `WHERE` to compare a field with a value. Combine conditions with `AND`.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx-internal"})
-WHERE d.metadata.annotations.meta\.cyphernet\.es/foo-bar = "baz"
-RETURN d.metadata.annotations.meta\.cyphernet\.es/foo-bar
-```
-
-(output)
-
-```json
-{
-  "d": [
-    {
-      "name": "nginx-internal",
-      "metadata": {
-        "annotations": {
-          "meta.cyphernet.es/foo-bar": "baz"
-        }
-      }
-    }
-  ]
-}
-```
-
-`WHERE` clauses support the following operators:
-* `=` - equal to
-* `!=` - not equal to
-* `<` - less than
-* `>` - greater than
-* `<=` - less than or equal to
-* `>=` - greater than or equal to
-* `=~` - regex matching
-* `CONTAINS` - partial string matching
-
-Examples:
-```graphql
-// Get all deployments with more than 2 replicas
-MATCH (d:Deployment)
-WHERE d.spec.replicas > 2
-RETURN d.metadata.name, d.spec.replicas
-```
-
-```graphql
-// Get all pods that are not running
 MATCH (p:Pod)
-WHERE p.status.phase != "Running"
-RETURN p.metadata.name, p.status.phase
+WHERE p.metadata.name =~ "^catalog" AND p.spec.containers[0].image CONTAINS "nginx"
+RETURN p.metadata.name, p.spec.containers[0].image AS image
 ```
+
+| Operator | Test |
+| --- | --- |
+| `=`, `!=` | Equality or inequality |
+| `<`, `<=`, `>`, `>=` | Numeric comparison |
+| `=~` | Regular expression match |
+| `CONTAINS` | Substring match |
+
+### Escaping dots in JSONPaths
+
+Escape literal dots in label and annotation keys with a backslash. In the [trace snapshot](./trace.md), the key `kubernetes.io/service-name` identifies the Service for an EndpointSlice.
 
 ```graphql
-// Find all deployments scaled above zero and set their related ingresses' ingressClassName to "active"
-MATCH (d:Deployment)->(s:Service)->(i:Ingress)
-WHERE d.spec.replicas >= 1
-SET i.spec.ingressClassName = "active"
+MATCH (e:EndpointSlice)
+WHERE e.metadata.labels.kubernetes\.io/service-name = "checkout"
+RETURN e.endpoints
 ```
 
-```graphql
-// Find all deployments that end with "api"
-MATCH (d:Deployment)
-WHERE d.metadata.name =~ "^.*api$"
-RETURN d.spec
-```
+### Matching multiple nodes
 
-### Matching Multiple Nodes
-
-Use commas to match two or more nodes:
+A comma separates patterns. With no shared variable, each pattern matches independently. The arrays here can have different lengths.
 
 ```graphql
 MATCH (d:Deployment), (s:Service)
-RETURN d.spec.replicas, s.spec.clusterIP
-```
-
-(output)
-
-```json
-{
-  "d": [
-    {
-      "name": "nginx",
-      "spec": {
-        "replicas": 4
-      }
-    },
-    {
-      "name": "nginx-internal",
-      "spec": {
-        "replicas": 2
-      }
-    }
-  ],
-  "s": [
-    {
-      "name": "nginx",
-      "spec": {
-        "clusterIP": "10.96.0.1"
-      }
-    },
-    {
-      "name": "nginx-internal",
-      "spec": {
-        "clusterIP": "10.96.0.2"
-      }
-    }
-  ]
-}
+RETURN d.metadata.name, s.spec.selector
 ```
 
 ## Relationships
 
-Relationships are the glue that holds the Kubernetes resource graph together. Cyphernetes understands the relationships between Kubernetes resources, and lets us query them in a natural way.
+Both `->` and `<-` look for a relationship between the two kinds. The relationship rule determines which fields to compare. A match describes a connection in the data. For a traffic path, check endpoint readiness separately.
 
-Relationships are expressed using the `->` and `<-` operators:
-
-```graphql
-MATCH (d:Deployment)->(s:Service)
-RETURN d.metadata.service, s.metadata.name
-```
-
-This query returns all Services that expose a Deployment, and the name of the Deployment they expose. Only Deployments and Services that have a relationship between them will be returned.
-
-The relationship's direction is unimportant. `(d:Deployment)->(s:Service)` is the same as `(d:Deployment)<-(s:Service)`.
-
-> If you're familiar with Cypher, you might be wondering about relationship properties. At this time, Cyphernetes does not make use of relationship properties - they are, however, legal - and you may use them if you wish for your own documentation purposes. i.e. `(d:Deployment)->[r:SERVICE_EXPOSE_DEPLOYMENT {"service-type": "kubernetes-internal"}]->(s:Service)` is legal Cyphernetes syntax, but does not affect the query's outcome. The variable `r` is not defined in this query, and is not available for use in a `RETURN` clause or otherwise.
-
-### Basic Relationship Match
-
-Cyphernetes understands the relationships between Kubernetes resources:
+### Basic relationship match
 
 ```graphql
-MATCH (d:Deployment {name: "nginx"})->(s:Service)
-RETURN s.spec.ports
+MATCH (d:Deployment {name: "catalog"})->(s:Service)
+RETURN d.spec.template.metadata.labels, s.spec.selector
 ```
 
-(output)
+A Service matches a Deployment when its nonempty selector matches labels on the Deployment's Pod template in the same namespace. In the shop, `app: catalog` matches both the stable and preview templates.
 
-```json
-{
-  "s": [
-    {
-      "name": "nginx",
-      "spec": {
-        "ports": [
-          {
-            "port": 80,
-            "protocol": "TCP",
-            "targetPort": 80
-          }
-        ]
-      }
-    }
-  ]
-}
-```
+Other rules follow references. For example, a ReplicaSet's `metadata.ownerReferences` identifies its Deployment. When both UIDs are available, they must match. For references that specify a namespace, such as a webhook's Service reference, Cyphernetes uses the referenced namespace.
 
-Cyphernetes knows how to find related resources using a set of predefined rules. For example, Cyphernetes knows that a Service exposes a Deployment if the two resources have matching selectors.
-Similarly, Cyphernetes knows that a Deployment owns a ReplicaSet if the ReplicaSet's `metadata.ownerReferences` contains a reference to the Deployment.
+### Relationships with multiple nodes
 
-### Relationships with Multiple Nodes
-
-We can match multiple nodes and relationships in a single MATCH clause. This is useful for working with resources that have multiple owners or with custom resources that Cyphernetes doesn't yet understand.
+Chain arrows to require every hop. This query finds the path from the `store` Ingress to `catalog-preview` through the `catalog` Service.
 
 ```graphql
-MATCH (vs:VirtualService),
-      (d:Deployment {name: "my-app"})->(s:Service)->(i:Ingress)
-WHERE vs.metadata.labels.app="my-app"
-RETURN i.spec.rules,
-       vs.spec.http.paths
+MATCH (i:Ingress)->(s:Service)->(d:Deployment)
+WHERE d.spec.template.metadata.labels.track = "preview"
+RETURN i.metadata.name, s.spec.selector, d.metadata.name
 ```
 
-(output)
-
-```json
-{
-  "i": [
-    {
-      "name": "my-app",
-      "spec": {
-        "rules": [
-          {
-            "host": "my-app.example.com",
-            "http": {
-              "paths": [
-                {
-                  "backend": {
-                    "serviceName": "my-app",
-                    "servicePort": 80
-                  },
-                  "path": "/"
-                }
-              ]
-            }
-          }
-        ]
-      }
-    }
-  ]
-  "vs": [
-    {
-      "name": "my-app",
-      "spec": {
-        "http": {
-          "paths": [
-            {
-              "backend": {
-                "serviceName": "my-app",
-                "servicePort": 80
-              },
-              "path": "/"
-            }
-          ]
-        }
-      }
-    }
-  ] 
-}
-```
-
-> Here we match a Deployment, the Service that exposes it, and through the Service also the Ingress that routes to it. We also match the Istio VirtualService that belongs to the same application. Cyphernetes doesn't yet understand Istio, so we fallback to using the app label.
-
-### Kindless Nodes
-
-Sometimes you might want to match or operate on resources connected to another resource without knowing their kind in advance. Cyphernetes supports this through "kindless nodes" - nodes where you omit the kind label:
+To find a missing connection, use `WHERE NOT` with a previously bound variable and an anonymous target. In the shop, `checkout` selects no Pods.
 
 ```graphql
-// Find all resources related to a deployment
-MATCH (d:Deployment {name: "nginx"})->(x)
-RETURN x.kind
+MATCH (s:Service)
+WHERE NOT (s)->(:Pod)
+RETURN s.spec.selector
 ```
 
-This query will find and return all resources that have a relationship with the "nginx" deployment, such as ReplicaSets and Services. Cyphernetes will automatically expand this query to try all possible kinds that can have a relationship with a Deployment.
+### Kindless nodes
 
-> Some things to consider when using kindless nodes:
-> * While kindless nodes are a powerful feature, they should be used judiciously. Being explicit about the kinds of resources you're operating on makes queries more predictable and easier to understand.
-> * Chaining two kindless nodes (e.g., `MATCH (x)->(y)`) is not supported as it would be ambiguous and potentially expensive to resolve. At least one node in a relationship must have a known kind.
-> * Standalone kindless nodes (e.g., `MATCH (x)`) are not supported. Kindless nodes must be part of a relationship.
-
-### Anonymous Nodes
-
-Anonymous nodes are nodes without a variable name. They are useful when you want to express a relationship path but don't want to use the intermediate resources in a subsequent `RETURN`, `SET` or `DELETE` clause.
+Omit the kind to search across related kinds. In the shop, this finds the `catalog` Service and the `shop-settings` ConfigMap.
 
 ```graphql
-// Find all configmaps that are related to a pod
-// Notice that we don't specify a variable name for the Pod
-MATCH (cm:ConfigMap)->(:Pod)
-RETURN cm.data
+MATCH (d:Deployment {name: "catalog"})->(x)
+RETURN x.kind, x.metadata.name
 ```
 
-For even more flexibility, you can use nodes that are both kindless and anonymous - nodes without both a variable name and kind:
+Kindless matches can trigger [full schema discovery](./cli.md#startup-and-discovery). In a simple `MATCH … RETURN` like this one, the query fetches the named Deployment once and reuses it across related kinds. Each new query fetches fresh objects. Each kindless node must connect to a typed node. Two adjacent kindless nodes and pattern filters in a kindless query are unsupported.
+
+### Anonymous nodes
+
+Omit a variable when you only need a node to complete a path. Here `:Service` limits the intermediate kind, even though the result only includes Ingresses and Pods.
 
 ```graphql
-// Find all pods that are two relationships away from a deployment
-MATCH (d:Deployment {name: "nginx"})->()->(p:Pod)
-RETURN p.metadata.name
+MATCH (i:Ingress)->(:Service)->(p:Pod)
+RETURN i.metadata.name, p.metadata.name
 ```
 
-Kindless anonymous nodes are useful when you want to express a relationship path but don't care about the intermediate resources.
+Use `()` for an anonymous node of any related kind, as in `(d:Deployment)->()->(p:Pod)`. This can match via a Service as well as via a ReplicaSet. Specify `(:ReplicaSet)` when you need an ownership path.
 
 ## Keep incomplete paths with OPTIONAL MATCH
 
-The shop's checkout Service has a selector typo. A regular Service-to-Pod match leaves checkout out. Start with every Service and make the second step optional to keep it in the result.
+A regular Service-to-Pod match drops `checkout` because its selector has a typo. Start with all Services and make the Pod match optional to keep it.
 
 ```graphql
 MATCH (s:Service)
@@ -531,9 +199,9 @@ RETURN s.metadata.name, p.metadata.name
 ORDER BY s.metadata.name
 ```
 
-The output arrays align by row for optional queries. The catalog Service appears once for each matching Pod. Checkout appears with a `null` Pod. Sorting and pagination operate on those rows. Missing objects add no nodes or edges to the graph.
+The result arrays align by row. The `catalog` Service appears once for each matching Pod. The row for `checkout` has a `null` Pod. Sorting and pagination operate on these rows. Missing objects add no nodes or edges to the graph.
 
-An optional clause matches its entire pattern. Use separate clauses to keep intermediate hops if a later one is missing.
+An optional clause matches its entire pattern. Use separate clauses to keep intermediate hops when a later one is missing.
 
 ```graphql
 MATCH (i:Ingress)
@@ -546,326 +214,172 @@ Start each optional path with a previously bound variable and give each new node
 
 ## Follow indirect relationships
 
-To see which Deployments are up to three hops from an Ingress, give the two endpoints and a bounded range. Use `--graph` to see the intermediate resources and why they matched.
+Use a bounded path when you know the endpoints. This query finds Deployments one to three hops from the `store` Ingress. Add `--graph` to the CLI command to see intermediate resources and the evidence for each hop.
 
 ```graphql
 MATCH (i:Ingress {name: "store"})-[*1..3]->(d:Deployment)
 RETURN i.metadata.name, d.metadata.name
 ```
 
-Use `[*2]` for exactly two hops. Bounds are inclusive and range from one to five. A path cannot visit the same resource twice. Traversal uses known Kubernetes relationships and skips the catch-all Namespace relationship. Arrows have the same matching behavior as direct relationships. The engine may need to list intermediate kinds, so start with a narrow range and a named resource.
+Use `[*2]` for exactly two hops. Bounds are inclusive and range from one to five. A path cannot visit the same resource twice. Traversal uses registered rules and skips the catch-all Namespace relationship. The engine may need to list intermediate kinds.
 
-The engine stops after examining 50,000 candidate edges per bounded query and reports an error if the search needs more. Narrow the endpoints or reduce the hop count if you reach this limit. Without `ORDER BY` or aggregates, `LIMIT` stops the search as soon as the requested page is full.
+Each bounded query can examine up to 50,000 candidate edges. If the search exceeds that limit, the query fails. Narrow the endpoints or reduce the hop count. Without `ORDER BY` or aggregates, `LIMIT` stops the search as soon as the requested page is full.
 
 Use one bounded relationship between two typed nodes in a read-only query. To specify the intermediate kinds or use `OPTIONAL MATCH`, write each hop explicitly.
 
-## Explain and watch
+## Explain a query
 
-Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects. The CLI can also [watch a query for changes](./cli.md#watch-a-query).
+Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects.
 
 ```graphql
 EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
 ```
 
-## Mutating the Graph
+## Mutating the graph
 
-Cyphernetes supports creating, updating and deleting resources in the graph using the `CREATE`, `SET` and `DELETE` keywords.
+The following examples require a writable cluster connection. Check the matching objects with `RETURN` first. Use `cyphernetes query --dry-run` to ask the API server to validate writes without saving them.
 
-### Creating Resources
+### Creating resources
 
-Cyphernetes supports creating resources using the `CREATE` statement.
-Currently, properties of nodes in `CREATE` clauses must be valid JSON. This is a temporary limitation that will be removed in the future.
+`CREATE` accepts a JSON object. Use `metadata.name` to choose the resource name.
 
-```graphql
-CREATE (k:Kind {"k": "v", "k2": "v2", ...})
-```
-
-### Creating a Standalone Resource
+### Creating a standalone resource
 
 ```graphql
-CREATE (d:Deployment {
-  "name": "nginx",
-  "metadata": {
-    "labels": {
-      "app": "nginx"
-    }
-  },
-  "spec": {
-    "replicas": 4,
-    "selector": {
-      "matchLabels": {
-        "app": "nginx"
-      }
-    },
-    "template": {
-      "metadata": {
-        "labels": {
-          "app": "nginx"
-        }
-      },
-      "spec": {
-        "containers": [
-          {"name": "nginx", "image": "nginx"}
-        ]
-      }
-    }
-  }
+CREATE (c:ConfigMap {
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {"name": "shop-settings"},
+  "data": {"CURRENCY": "USD"}
 })
 ```
 
-Create expressions may optionally be followed by a `RETURN` clause:
+### Creating resources by relationship
+
+Bind the existing resource in `MATCH` and give the new node a kind. This rule names the new Service after the Deployment, copies the Pod template labels into the Service selector and sets port 80.
 
 ```graphql
-CREATE (d:Deployment {
-  "name": "nginx",
-  "metadata": {
-    "labels": {
-      "app": "nginx"
-    }
-  },
-  "spec": {
-    "replicas": 4,
-    "selector": {
-      "matchLabels": {
-        "app": "nginx"
-      }
-    },
-    "template": {
-      "metadata": {
-        "labels": {
-          "app": "nginx"
-        }
-      },
-      "spec": {
-        "containers": [
-          {"name": "nginx", "image": "nginx"}
-        ]
-      }
-    }
-  }
-}) RETURN d
-```
-
-### Creating Resources by Relationship
-
-Relationships can also appear in `CREATE` clauses. Currently, only two nodes may be connected by a relationship in a `CREATE` clause.
-
-In `CREATE` clause relationships, one side of the relationship must contain a node variable that was previously defined in a `MATCH` clause.
-This node does not require a label, as it's label is inferred from the `MATCH` clause.
-
-The other side of the relationship is the new node being created.
-Cyphernetes can infer the created resource's name, labels and other fields from the relationship rule defined between the two nodes' resource kinds.
-
-```graphql
-MATCH (d:Deployment {name: "nginx"})
+MATCH (d:Deployment {name: "catalog"})
 CREATE (d)->(s:Service)
 ```
 
-> This query is equivalent to `kubectl expose deployment nginx --type=ClusterIP`.
+### Patching resources
 
-Cyphernetes' relationship rules contain a set default values for the created resource's fields. These defaults can be overridden by specifying properties in the `CREATE` clause. Default relationship fields should usually be enough for creating a resource by relationship without having to specify any properties on the created node.
-
-### Patching Resources
-
-Cyphernetes supports patching resources using the `SET` clause.
-
-The `SET` clause is similar to the `CREATE` clause, but instead of creating a new resource, it updates an existing one. `SET` clauses take a list of comma-separated key-value pairs, where the key is a jsonPath to the field to update, and the value is the new value to set.
-
-`SET` clauses may only appear after a `MATCH` clause. They may also be followed by a `RETURN` clause.
+Use `SET` after `MATCH` to update fields on each matched resource. Separate assignments with commas.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx"})
-SET d.spec.replicas=4
+MATCH (d:Deployment {name: "catalog"})
+SET d.spec.replicas = 4
 RETURN d.spec.replicas
 ```
 
-### Patch by Relationship
+### Patch by relationship
 
-Relationships in `MATCH` clauses may be used to patch resources that are connected to other resources.
+The variable on the left of the assignment determines which object changes. This updates each matching Service, including any shared by multiple Deployments.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx"})->(s:Service)
-SET s.spec.ports[0].port=8080
+MATCH (d:Deployment {name: "catalog"})->(s:Service)
+SET s.spec.ports[0].port = 8080
 ```
 
-### Deleting Resources
+### Deleting resources
 
-Deleting resources is done using the `DELETE` clause. `DELETE` clauses may only appear after a `MATCH` clause.
-
-A `DELETE` clause takes a list of variables from the `MATCH` clause - All Kubernetes resources matched by those variables will be deleted.
+`DELETE` removes every resource bound to the listed variables.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx"}) DELETE d
+MATCH (c:ConfigMap {name: "shop-settings"})
+DELETE c
 ```
 
-### Delete by Relationship
+### Delete by relationship
 
-Relationships in `MATCH` clauses may be used to delete resources that are connected to other resources.
+This removes the matching Services and Ingresses, leaving the Deployment in place. Check for other users of those Services and Ingresses before running it.
 
 ```graphql
-MATCH (d:Deployment {name: "nginx"})->(s:Service)->(i:Ingress)
+MATCH (d:Deployment {name: "catalog"})->(s:Service)->(i:Ingress)
 DELETE s, i
 ```
 
 ## Aggregations
 
-Cyphernetes supports aggregations in the `RETURN` clause.
-Currently, only the `COUNT` and `SUM` functions are supported.
+Use `COUNT` to count resources or `SUM` to total a field. Read the values under `aggregate`. In the shop, two Pods match one Service, so `podCount` is 2 and `serviceCount` is 1.
 
 ```graphql
-MATCH (d:Deployment)->(rs:ReplicaSet)->(p:Pod)
-RETURN COUNT{p} AS TotalPods,
-       SUM{d.spec.replicas} AS TotalReplicas
-
-{
-  ...
-  "aggregate": {
-    "TotalPods": 10,
-    "TotalReplicas": 20
-  },
-  ...
-}
+MATCH (s:Service)->(p:Pod)
+RETURN COUNT{p} AS podCount, COUNT{s} AS serviceCount
 ```
 
-```graphql
-MATCH (d:deployment {name:"auth-service"})->(s:svc)->(p:pod) 
-RETURN SUM { p.spec.containers[*].resources.requests.cpu } AS totalCPUReq, 
-       SUM {p.spec.containers[*].resources.requests.memory } AS totalMemReq;
-
-
-{
-  ...
-  "aggregate": {
-    "totalCPUReq": "5",
-    "totalMemReq": "336.0Mi"
-  },
-  ...
-}
-```
-
-## Result Ordering and Pagination
-
-Cyphernetes supports ordering, limiting, and paginating query results using `ORDER BY`, `LIMIT`, `SKIP`, and `OFFSET` clauses.
-
-### Ordering Results with ORDER BY
-
-You can sort query results using the `ORDER BY` clause. It supports sorting by any field accessible via JSONPath or by aliases defined with `AS`.
-
-```graphql
-// Order deployments by name in ascending order (default)
-MATCH (d:Deployment)
-RETURN d.metadata.name AS name, d.spec.replicas AS replicas
-ORDER BY name
-```
-
-```graphql
-// Order deployments by replica count in descending order
-MATCH (d:Deployment)
-RETURN d.metadata.name AS name, d.spec.replicas AS replicas
-ORDER BY replicas DESC
-```
-
-```graphql
-// Order by JSON path directly
-MATCH (d:Deployment)
-RETURN d.metadata.name, d.spec.replicas
-ORDER BY d.metadata.name DESC
-```
-
-You can specify multiple sort fields:
+For Deployments with explicit replica counts, sum the desired replicas.
 
 ```graphql
 MATCH (d:Deployment)
-RETURN d.metadata.name, d.spec.replicas, d.metadata.namespace
-ORDER BY d.metadata.namespace ASC, d.spec.replicas DESC
+RETURN SUM{d.spec.replicas} AS desiredReplicas
 ```
 
-### Limiting Results with LIMIT
-
-Use `LIMIT` to restrict the number of results returned:
+For Pods with one container each, sum the requests at index `[0]`. Using `containers[*]` with `SUM` here produces lists of values instead of scalar totals.
 
 ```graphql
-// Get the 5 most recent deployments
-MATCH (d:Deployment)
-RETURN d.metadata.name, d.metadata.creationTimestamp
-ORDER BY d.metadata.creationTimestamp DESC
-LIMIT 5
+MATCH (p:Pod)
+RETURN SUM{p.spec.containers[0].resources.requests.cpu} AS totalCPU,
+       SUM{p.spec.containers[0].resources.requests.memory} AS totalMemory
 ```
 
-### Skipping Results with SKIP and OFFSET
+## Result ordering and pagination
 
-Use `SKIP` or `OFFSET` to skip a specified number of results. Both keywords are aliases and work identically:
+### Ordering results with ORDER BY
+
+Sort by a field or its `AS` alias. The default direction is ascending. Use additional fields to break ties.
 
 ```graphql
-// Skip the first 10 deployments
+MATCH (p:Pod)
+RETURN p.metadata.namespace AS ns, p.metadata.name AS pod
+ORDER BY ns ASC, pod DESC
+```
+
+### Limiting results with LIMIT
+
+`LIMIT 1` keeps the first result after sorting. `LIMIT 0` returns an empty page.
+
+```graphql
 MATCH (d:Deployment)
 RETURN d.metadata.name
 ORDER BY d.metadata.name
-SKIP 10
+LIMIT 1
 ```
 
-```graphql
-// OFFSET is an alias for SKIP
-MATCH (d:Deployment)
-RETURN d.metadata.name
-ORDER BY d.metadata.name
-OFFSET 10
-```
+### Skipping results with SKIP and OFFSET
+
+`SKIP 10` and `OFFSET 10` both discard the first ten results. Either clause can come before or after `LIMIT`.
 
 ### Combining ORDER BY, LIMIT, and SKIP
 
-You can combine these clauses for pagination:
+This returns the second page of a list sorted by Deployment name, with two results per page.
 
 ```graphql
-// Get the second page of deployments (items 11-20)
 MATCH (d:Deployment)
-RETURN d.metadata.name AS name, d.spec.replicas AS replicas
-ORDER BY name
-SKIP 10
-LIMIT 10
+RETURN d.metadata.name AS deployment
+ORDER BY deployment
+SKIP 2
+LIMIT 2
 ```
 
-The order of `LIMIT` and `SKIP`/`OFFSET` can be reversed:
+### Relationship pattern ordering
+
+Ordering and pagination apply to matching paths. If one Service selects two Pods, the two paths count separately. In an ordinary `MATCH` each variable's data lists a shared resource once. Use `--graph` to see which resources belong together, including intermediate nodes omitted from `RETURN`.
 
 ```graphql
-// This is equivalent to the above query
-MATCH (d:Deployment)
-RETURN d.metadata.name AS name, d.spec.replicas AS replicas
-ORDER BY name
-LIMIT 10
-OFFSET 10
-```
-
-### Relationship Pattern Ordering
-
-Ordering and pagination apply to matching paths. If a Service selects two Pods, the two paths count separately. Each variable's data lists a shared resource once. Use `--graph` to see which resources belong together. The graph keeps intermediate nodes even if you leave them out of `RETURN`. A page with `LIMIT 0` is empty.
-
-Service selectors use Pod labels or a workload's Pod template labels in the same namespace. An owner reference with a UID must match the owner's UID when available. An explicit reference namespace, such as a webhook Service namespace, takes precedence over the source namespace.
-
-
-```graphql
-// Find deployment->pod relationships, ordered by pod name
-MATCH (d:Deployment)->(rs:ReplicaSet)->(p:Pod)
-RETURN d.metadata.name AS deployment, p.metadata.name AS pod
+MATCH (s:Service)->(p:Pod)
+RETURN s.metadata.name AS service, p.metadata.name AS pod
 ORDER BY pod DESC
-LIMIT 5
+LIMIT 1
 ```
 
-## Temporal Expressions
+## Temporal expressions
 
-Cyphernetes supports temporal expressions for filtering resources based on their creation or modification times.
-The `datetime()` function returns the current date and time in ISO 8601 format when called without arguments.
-The `duration()` function returns a duration in ISO 8601 format.
-You may use plus (+) and minus (-) operators to add or subtract durations from a datetime:
+Compare timestamp fields with `datetime()` for the current time or `datetime("2025-01-01T00:00:00Z")` for a specific RFC 3339 timestamp. Add or subtract an ISO 8601 duration. This finds Pods created in the last 24 hours in a cluster or snapshot that includes creation timestamps.
 
 ```graphql
-// Find pods that were created in the last 24 hours
 MATCH (p:Pod)
 WHERE p.metadata.creationTimestamp > datetime() - duration("PT24H")
-RETURN p.metadata.name;
-
-// Delete pods that were created more than 7 days ago
-MATCH (p:Pod)
-WHERE p.metadata.creationTimestamp < datetime() - duration("P7D")
-DELETE p;
+RETURN p.metadata.name, p.metadata.creationTimestamp
 ```

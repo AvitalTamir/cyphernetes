@@ -76,7 +76,7 @@
   margin: 0 0 26px;
   border-bottom: 1px solid var(--rule);
 }
-.switcher button, .recording button {
+.switcher button {
   appearance: none;
   font: 600 .94rem/1.5 var(--ifm-font-family-base);
   background: transparent;
@@ -95,21 +95,10 @@
   box-shadow: 0 14px 38px -15px #0c325749;
 }
 .recording figcaption {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   border-bottom: 1px solid #2a4260;
   padding: 12px 4%;
   font-size: .9rem;
 }
-.recording button {
-  padding: 4px 10px;
-  font-size: .8rem;
-  color: white;
-  border: 1px solid #526988;
-  border-radius: 5px;
-}
-.recording button:hover { background: #253e5f; }
 .textLink { display: inline-block; font-weight: 600; border-bottom: 1px solid currentColor; }
 .textLink:hover { text-decoration: none; }
 .client { border-top: 1px solid var(--rule); }
@@ -137,7 +126,7 @@
   .actions { gap: 8px; margin-top: 20px; }
   .primary, .secondary { padding: .75rem .7rem; flex: 1; font-size: .94rem; }
   .secondary svg { display: none; }
-  .recording figcaption, .recording button { font-size: .76rem; }
+  .recording figcaption { font-size: .76rem; }
   .recording { overflow-x: auto; }
   .recording img { width: 545px; max-width: none; }
   .recording figcaption { position: sticky; left: 0; }

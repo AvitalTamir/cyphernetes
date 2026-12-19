@@ -113,11 +113,12 @@ button:disabled { opacity: .55; cursor: default; }
 }
 .tool-button svg { flex-shrink: 0; }
 .tool-button:hover, .theme-picker[open] summary { color: var(--accent); background: var(--tint); }
+.trace-target { color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .results-panel .tool-button { margin-left: auto; margin-right: -8px; }
 .theme-picker { position: relative; }
 .theme-picker summary { list-style: none; }
 .theme-picker summary::-webkit-details-marker { display: none; }
-.theme-list {
+.picker-list {
   position: absolute;
   top: calc(100% + 7px);
   right: 0;
@@ -128,7 +129,7 @@ button:disabled { opacity: .55; cursor: default; }
   background: var(--paper);
   box-shadow: var(--shadow);
 }
-.theme-list button {
+.picker-list button {
   display: flex;
   align-items: center;
   width: 100%;
@@ -137,9 +138,9 @@ button:disabled { opacity: .55; cursor: default; }
   padding: 9px;
   border-radius: 5px;
 }
-.theme-list button:hover { background: var(--surface); }
-.theme-list button[aria-pressed="true"] { color: var(--accent); background: var(--tint); }
-.theme-list button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; }
+.picker-list button:hover { background: var(--surface); }
+.picker-list button[aria-pressed="true"] { color: var(--accent); background: var(--tint); }
+.picker-list button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; }
 .swatch {
   width: 42px;
   height: 18px;

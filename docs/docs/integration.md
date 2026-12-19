@@ -31,7 +31,9 @@ func main() {
 }
 ```
 
-Pass an empty namespace to query all namespaces. Use `manifest.Parse(data)` for a byte slice. Use `apiserver.NewAPIServerProvider()` from `pkg/provider/apiserver` for live resources. For an application with one long-lived provider, `core.InitQueryExecutor(p)` configures the shared multi-context executor and loads local relationship rules once per process. It defers OpenAPI discovery until needed. Use `q.Describe("Pod")` for schema fields or `q.EnsureRelationships()` to build the full relationship index explicitly. Use `core.NewQueryExecutor(p)` to keep a separate provider and use the registered rules without enabling automatic discovery.
+Pass an empty namespace to query all namespaces. For YAML in memory, call `manifest.Parse(data)`. For a live cluster, use `apiserver.NewAPIServerProvider()` from `pkg/provider/apiserver`.
+
+Each `core.NewQueryExecutor(p)` discovers relationships on demand and caches them for its provider. Call `q.Describe("Pod")` for field paths or `q.RelationshipRules()` for the full index. For multi-context queries, `core.InitQueryExecutor(p)` initializes a shared executor and loads local relationship rules once per process.
 
 ## Implementing a provider
 
