@@ -2,11 +2,13 @@
 sidebar_position: 3
 ---
 
-# Runbooks and history
+# Saved queries and history
 
-Use **History** to find a query you ran. Use **Runbooks** to keep several steps together with notes or share them as a `.cypher` file.
+Use **History** to find a query you ran. Use **Saved queries** to name a query you want to reuse, such as a check for ready checkout Pods after each rollout.
 
-## Replay the checkout example
+Saving keeps the editor text, including all statements and comments. The graph, results and [trace checks](./relationships.md#find-the-failing-step) are never saved with it.
+
+## Open the checkout example
 
 Start the [web client](./queries.md) from the repository root.
 
@@ -14,9 +16,9 @@ Start the [web client](./queries.md) from the repository root.
 cyphernetes web -f examples/trace/shop.yaml -n production
 ```
 
-1. Choose **Runbooks** → **Open .cypher** and open `examples/trace/checkout.cypher`. This loads the text into the editor. It does not run the queries or save a browser copy.
-2. Check the context and namespace. The first statement checks which Pods the Service selects. Select the second statement, including its `RETURN` line, to check just the EndpointSlice.
-3. Press **Shift+Enter**. Without a selection, both statements would run.
+1. Choose **Saved queries** → **Open .cypher** and select `examples/trace/checkout.cypher`. This replaces the editor text. Nothing runs or gets saved automatically.
+2. Check the context and namespace. The first statement lists the Pods that checkout selects. Select the second statement, including its `RETURN` line, to inspect just the EndpointSlice.
+3. Press **Shift+Enter**. With no selection, both statements run.
 
 <img src="/img/web/selection.png" width="785" alt="The two statements in checkout.cypher with only the EndpointSlice query selected" />
 
@@ -24,21 +26,21 @@ Switch to **JSON** and search for `ready`. The `checkout-abcd` slice reports `re
 
 <img src="/img/web/endpoint.png" width="403" alt="Filtered JSON keeps the EndpointSlice name and its ready value of false" loading="lazy" />
 
-You can edit a loaded runbook. Execution stays read-only, including on a live cluster. The server rejects writes and `IN` context switches. **New query** clears the editor and restores the session’s original permissions. In a plain live session this can enable writes again.
+Saved queries and `.cypher` files open in **Read only** mode. You can edit the text, but the server rejects writes and `IN` context switches. **New query** clears the editor and restores the session’s original permissions. In a live session this can enable writes again.
 
-## Save a runbook
+## Save or share a query
 
-Write a query or [expand a resource](./relationships.md#inspect-the-readiness-probe) to add a step. Separate statements with `;` and add notes using `//` or `/* … */`. Select any `WATCH` statement and run it on its own.
+Separate statements with `;` and add notes using `//` or `/* … */`.
 
-Open **Runbooks**, enter a name such as `Checkout readiness`, then click **Save** or press **Enter**. An existing name changes the button to **Update**.
+Open **Saved queries**, type `Checkout readiness` in **Query name** and click **Save**. Reuse the same name to **Update** the browser copy.
 
-<img src="/img/web/runbooks.png" width="360" alt="Saved Checkout readiness runbook with Update, delete, Open .cypher and Download .cypher controls" loading="lazy" />
+<img src="/img/web/runbooks.png" width="360" alt="Saved query named Checkout readiness with controls to update, delete, open and download queries" loading="lazy" />
 
-- Click a saved name to load its text. Save your current edits first.
-- Use **Download .cypher** to keep the current editor text outside the browser. Commit the file to version control if your team needs it.
+- Click a saved name to replace the editor text. Check the namespace and click **Run query** to read from the current data source.
+- **Download .cypher** writes the current editor text to a file you can share. Review it for sensitive values first.
 - The trash icon removes the browser copy immediately. Downloaded files are unaffected.
 
-A runbook contains queries and comments. To reproduce the same results later, save a [snapshot](../offline.md) separately. Review both files for sensitive values before sharing.
+To inspect the same Kubernetes objects offline, save a [snapshot](../offline.md) separately.
 
 ## Find a previous query
 
@@ -46,6 +48,6 @@ Open **History** with **⌘+K** on macOS or **Ctrl+K** on Windows and Linux. Sea
 
 <img src="/img/web/history.png" width="680" alt="Query history filtered to two entries mentioning checkout, with keyboard controls for loading one" loading="lazy" />
 
-Loading a history entry replaces the editor and exits runbook replay. Check the header before running it. History stores up to 1,000 distinct submissions, newest first. It saves the entire editor even when you ran a selection. Runbook replays skip history.
+**History** automatically keeps the last 1,000 distinct submissions, newest first. It records the whole editor even when you run a selection. Running a saved query skips history. Loading a history entry replaces the editor and restores the session’s original permissions.
 
-History, saved runbooks and the theme belong to this browser and server address, including the port. Reusing the address with a different cluster can show the same saved text. If a saved entry disappears, check the printed port and browser profile.
+History and saved queries belong to this browser and server address, including the port. Check the context before running a query, since the same address can serve a different cluster.

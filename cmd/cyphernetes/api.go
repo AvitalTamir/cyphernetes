@@ -22,7 +22,6 @@ type QueryRequest struct {
 type QueryResponse struct {
 	Result string `json:"result"`
 	Graph  string `json:"graph"`
-	Watch  bool   `json:"watch,omitempty"`
 }
 
 type ContextInfo struct {
@@ -110,7 +109,7 @@ func (a *webAPI) handleQuery(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Error marshaling graph: %v", err)})
 		return
 	}
-	c.JSON(http.StatusOK, QueryResponse{Result: string(resultJSON), Graph: string(graphJSON), Watch: mode == "WATCH"})
+	c.JSON(http.StatusOK, QueryResponse{Result: string(resultJSON), Graph: string(graphJSON)})
 }
 
 func (a *webAPI) handleTrace(c *gin.Context) {

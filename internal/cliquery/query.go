@@ -31,11 +31,12 @@ type output struct {
 func Configure(cmd *cobra.Command, colorize func(string) string) {
 	out := output{colorize: colorize}
 	file := cmd.Flags().StringP("file", "f", "", "Query local manifests, a directory, or - for stdin (read-only)")
-	interval := cmd.Flags().Duration("interval", 2*time.Second, "Polling interval for WATCH")
+	watching := cmd.Flags().Bool("watch", false, "Poll a read-only query and print changes as JSON lines")
+	interval := cmd.Flags().Duration("interval", 2*time.Second, "Polling interval for --watch")
 	cmd.Flags().StringVar(&out.format, "format", "json", "Output format (json or yaml)")
 	cmd.Flags().BoolVar(&out.graph, "graph", false, "Include the resource graph and relationship evidence")
 	cmd.Flags().BoolVarP(&out.raw, "raw-output", "r", false, "Disable JSON syntax highlighting")
-	cmd.Long += "\nPrefix a read-only query with EXPLAIN for its plan or WATCH for changed results as JSON lines."
+	cmd.Long += "\nPrefix a read-only query with EXPLAIN to see its plan."
 	cmd.SilenceUsage = true
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		core.CleanOutput = true
@@ -47,20 +48,24 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 		if offline && (*file == "" || core.KubeContext != "") {
 			return fmt.Errorf("--file requires a path or - and cannot be combined with --context")
 		}
-		if cmd.Flags().Changed("interval") && (mode != "WATCH" || *interval <= 0) {
-			return fmt.Errorf("--interval requires WATCH and a positive duration")
+		if cmd.Flags().Changed("interval") && (!*watching || *interval <= 0) {
+			return fmt.Errorf("--interval requires --watch and a positive duration")
 		}
-		if mode == "WATCH" && *file == "-" {
-			return fmt.Errorf("WATCH cannot reload stdin")
+		if *watching && mode == "EXPLAIN" {
+			return fmt.Errorf("--watch cannot be combined with EXPLAIN")
 		}
-		if mode == "WATCH" && out.format != "json" {
-			return fmt.Errorf("WATCH requires --format json")
+		if *watching && *file == "-" {
+			return fmt.Errorf("--watch cannot reload stdin")
+		}
+		if *watching && out.format != "json" {
+			return fmt.Errorf("--watch requires --format json")
 		}
 		if mode == "" && core.NewLexer(query).NextToken().Type == core.EOF {
 			return nil
 		}
 		parse := core.ParseQuery
-		if offline || mode != "" {
+		readOnly := offline || mode != "" || *watching
+		if readOnly {
 			parse = core.ParseReadOnly
 		}
 		ast, err := parse(query)
@@ -75,7 +80,7 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 		if out.graph {
 			opts = append(opts, core.WithEvidence())
 		}
-		if !offline && mode == "" {
+		if !readOnly {
 			dryRun, err := cmd.Flags().GetBool("dry-run")
 			if err != nil {
 				return err
@@ -83,10 +88,11 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 			opts = append(opts, core.WithDryRun(dryRun))
 		}
 		var executor *core.QueryExecutor
-		reload := offline && mode == "WATCH"
+		reload := offline && *watching
 		run := func() (any, error) {
 			if executor == nil || reload {
-				executor, err = newExecutor(*file, reload)
+				// Initialize user relationships once, then reload only the manifests.
+				executor, err = newExecutor(*file, executor != nil)
 				if err != nil {
 					return nil, err
 				}
@@ -103,7 +109,7 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 			}
 			return result.Data, nil
 		}
-		if mode == "WATCH" {
+		if *watching {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
 			return watch(ctx, cmd.OutOrStdout(), *interval, run)
