@@ -34,8 +34,12 @@ The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, valid
 
 [Optional and bounded paths](./language.md#keep-incomplete-paths-with-optional-match) support missing and indirect connections. Use [EXPLAIN and WATCH](./cli.md#explain-a-query) to inspect a query plan or follow the changing results.
 
+## Repeat an investigation
+
+[Open a trace in the web client](./cli.md#investigate-a-path), expand a relationship and save the investigation as a read-only runbook. A teammate can replay it against the snapshot or a live cluster.
+
 ## Next milestone
 
-Open a trace in the web client, expand a relationship and save the investigation for reuse.
+Show how an agent investigates the same examples on the website, with links to the playground and MCP setup.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

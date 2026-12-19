@@ -52,7 +52,7 @@ html, body, #root, .App {
 
 .right-panel {
   display: grid;
-  grid-template-rows: 1fr 2fr;
+  grid-template-rows: minmax(235px, 1fr) 2fr;
   overflow: hidden;
   box-shadow: -5px 0 15px rgba(0, 0, 0, 0.3);
   position: relative;

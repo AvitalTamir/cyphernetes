@@ -1,18 +1,17 @@
-// This is a mock API for now. In a real application, this would make HTTP requests to your backend.
-
 export interface QueryResponse {
   result: string;
   graph: string;
+  watch?: boolean;
   error?: string;
 }
 
-export async function executeQuery(query: string): Promise<QueryResponse> {
+export async function executeQuery(query: string, readOnly = false): Promise<QueryResponse> {
   const response = await fetch('/api/query', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query, readOnly }),
   });
 
   if (!response.ok) {
@@ -25,7 +24,13 @@ export async function executeQuery(query: string): Promise<QueryResponse> {
   return data;
 }
 
-// Add this new function to convert resource names
+export async function loadTrace(target: string) {
+  const response = await fetch(`/api/trace?target=${encodeURIComponent(target)}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
 export async function convertResourceName(name: string): Promise<string> {
   const response = await fetch(`/api/convert-resource-name?name=${encodeURIComponent(name)}`, {
     method: 'GET',

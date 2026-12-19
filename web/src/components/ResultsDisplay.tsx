@@ -212,7 +212,7 @@ const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ result, error, message,
       </div>
       <div className="left-panel-before"></div>
       <div className="results-content">
-        <SyntaxHighlighter language={format} style={theme} customStyle={{fontSize: '14px'}} height={'100%'}>
+        <SyntaxHighlighter wrapLongLines language={format} style={theme} customStyle={{fontSize: '14px'}} height={'100%'}>
           {displayedResult}
         </SyntaxHighlighter>
       </div>

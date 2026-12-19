@@ -32,6 +32,118 @@
   height: 100% !important;
 }
 
+.resource-picker {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  max-width: calc(100% - 28px);
+  padding: 7px;
+  color: #292738;
+  background: white;
+  border: 1px solid #cbc6d4;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.dark-theme .resource-picker {
+  color: white;
+  background: #222128;
+  border-color: #635a76;
+}
+
+.node-inspector {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(330px, calc(100% - 72px));
+  max-height: min(65%, 340px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid rgba(140, 82, 255, 0.3);
+  border-radius: 10px;
+  background: #222128;
+  color: #f4f2fc;
+  color-scheme: dark;
+  box-shadow: 0 6px 24px rgba(24, 17, 38, 0.16);
+  font: 13px/1.45 Arial, sans-serif;
+}
+
+.light-theme .node-inspector {
+  background: white;
+  color: #262331;
+  color-scheme: light;
+}
+
+.node-inspector header, .node-expand {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.node-inspector header strong {
+  font-size: 16px;
+}
+
+.node-inspector span {
+  display: block;
+  opacity: 0.78;
+}
+
+.node-inspector button, .node-inspector select {
+  border-radius: 6px;
+  border: 1px solid rgba(140, 82, 255, 0.4);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.node-inspector header button {
+  border: 0;
+  font-size: 20px;
+  padding: 0 6px;
+}
+
+.node-expand select {
+  min-width: 0;
+  flex: 1;
+}
+
+.node-expand button {
+  background: #7441df;
+  color: white;
+}
+
+.node-inspector button:hover:not(:disabled) {
+  background: #6234bf;
+  color: white;
+}
+
+.node-expand button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.node-inspector ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.node-inspector li {
+  border-top: 1px solid rgba(140, 82, 255, 0.2);
+  padding: 8px 0;
+}
+
 .graph-legend {
   padding: 12px;
   display: flex;

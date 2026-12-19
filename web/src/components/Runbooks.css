@@ -1,0 +1,86 @@
+.runbooks { display: inline-flex; }
+
+.runbooks-button,
+.runbooks-panel button,
+.runbooks-panel a {
+  border: none;
+  border-radius: 5px;
+  padding: 6px 9px;
+  background: transparent;
+  color: #e0e0e0;
+  cursor: pointer;
+  font: 12px Arial, sans-serif;
+  text-decoration: none;
+}
+
+.runbooks-button:hover,
+.runbooks-button[aria-expanded="true"],
+.runbooks-panel button:hover,
+.runbooks-panel a:hover {
+  background: #ffffff16;
+  color: white;
+}
+
+.runbooks-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+}
+
+.runbooks-panel {
+  position: absolute;
+  width: min(20rem, 100vw - 24px);
+  box-sizing: border-box;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 14px;
+  background: #2a2a2a;
+  border: 1px solid #494949;
+  border-radius: 10px;
+  box-shadow: 0 12px 35px #0008;
+  font: 12px/1.5 Arial, sans-serif;
+  color: #c0c0c0;
+}
+
+.runbooks-panel p { margin: 10px 0 2px; }
+.runbooks-panel [role="alert"] { color: #ff9292; }
+
+.runbooks-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.runbooks-panel input[type="text"],
+.runbooks-panel input:not([type]) {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 8px;
+  background: #1e1e1e;
+  border: 1px solid #555;
+  border-radius: 5px;
+  color: white;
+}
+
+.runbooks-panel .runbooks-save { background: #7042cb; color: white; }
+.runbooks-panel .runbooks-save:disabled { opacity: 0.55; cursor: default; }
+.runbooks-panel .runbooks-delete { color: #ff9292; }
+.runbooks-panel :focus-visible { outline: 2px solid #b798ff; }
+
+.runbooks-load {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.runbooks-files {
+  margin-top: 10px;
+  border-top: 1px solid #494949;
+  padding-top: 10px;
+  justify-content: space-between;
+}
+
+.runbooks-files button,
+.runbooks-files a { background: #3a3a3a; }

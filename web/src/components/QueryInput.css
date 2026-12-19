@@ -168,10 +168,21 @@
   text-shadow: 0 0 5px rgba(3, 169, 244, 0.5);
 }
 
-.history-button {
+.editor-tools {
+  display: flex;
+  align-items: center;
   position: absolute;
   top: 1rem;
   right: 1rem;
+  z-index: 10000;
+}
+
+.read-only {
+  color: #7dddc5;
+  white-space: nowrap;
+}
+
+.history-button {
   background: transparent;
   border: none;
   color: #888;
@@ -318,4 +329,9 @@
   outline: none;
   border-color: transparent;
   box-shadow: 0 0 0 1px rgba(255, 87, 87, 0.5), 0 0 0 3px rgba(140, 82, 255, 0.3);
+}
+
+@media (max-width: 1050px) {
+  .editor-tools { top: 2.6rem; left: 0.5rem; right: auto; }
+  .query-editor pre, .query-textarea { padding-top: 4.8rem !important; }
 }

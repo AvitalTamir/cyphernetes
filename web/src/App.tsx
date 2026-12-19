@@ -2,13 +2,9 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import QueryInput from './components/QueryInput';
 import ResultsDisplay from './components/ResultsDisplay';
 import GraphVisualization, { GraphNode } from './components/GraphVisualization';
-import { executeQuery, QueryResponse } from './api/queryApi';
+import { executeQuery, loadTrace, QueryResponse } from './api/queryApi';
 import { splitQueries } from './utils/queries';
 import './App.css';
-
-interface AccumulatedResult {
-  [key: string]: any[];
-}
 
 interface QueryStatus {
   numQueries: number;
@@ -16,8 +12,25 @@ interface QueryStatus {
   time: number;
 }
 
-interface AggregateResult {
-  [key: string]: any;
+// Keep each projected row, including repeated names and null optional matches.
+function combine(results: QueryResponse[]): QueryResponse {
+  if (results.length === 1) return results[0];
+  const data: Record<string, any> = Object.create(null);
+  const graphs = results.map(({result, graph}) => {
+    for (const [key, value] of Object.entries(JSON.parse(result))) {
+      if (Array.isArray(value)) data[key] = [...(data[key] ?? []), ...value];
+      else if (key === 'aggregate' && value) data[key] = { ...data[key], ...value };
+      else data[key] = value;
+    }
+    return graph ? JSON.parse(graph) : {};
+  });
+  return {
+    result: JSON.stringify(data),
+    graph: JSON.stringify({
+      Nodes: graphs.flatMap(g => g.Nodes ?? []),
+      Edges: graphs.flatMap(g => g.Edges ?? []),
+    }),
+  };
 }
 
 function App() {
@@ -29,7 +42,11 @@ function App() {
   const [queryStatus, setQueryStatus] = useState<QueryStatus | null>(null);
   const graphRef = useRef<{ resetGraph: () => void } | null>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-  const [aggregateResults, setAggregateResults] = useState<AggregateResult>({});
+  const [editor, setEditor] = useState('');
+  const [runbook, setRunbook] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const timer = useRef<number>();
+  const request = useRef(0);
   const [filterManagedFields, setFilterManagedFields] = useState(true);
   const [darkTheme, setDarkTheme] = useState(false);
   const [format, setFormat] = useState<'yaml' | 'json'>('yaml');
@@ -58,110 +75,89 @@ function App() {
     }
   }, [filterManagedFields, originalQueryResult]);
 
-  const handleQuerySubmit = async (query: string, selectedText: string | null) => {
+  const stop = useCallback(() => {
+    request.current++;
+    window.clearTimeout(timer.current);
+    setWatching(false);
+    setIsLoading(false);
+  }, []);
+
+  useEffect(() => () => {
+    request.current++;
+    window.clearTimeout(timer.current);
+  }, []);
+
+  const showTrace = useCallback(async (target: string) => {
+    stop();
+    const id = request.current;
     setIsLoading(true);
     setError(null);
-    setQueryTimestamp(Date.now());
-    const startTime = performance.now();
     try {
-      if (graphRef.current && typeof graphRef.current.resetGraph === 'function') {
-        graphRef.current.resetGraph();
-      }
-
-      const queries = splitQueries(selectedText || query);
-
-      const results: QueryResponse[] = [];
-      const uniqueResults = new Set<string>();
-      let newAggregateResults: AggregateResult = {};
-
-      for (const singleQuery of queries) {
-        const result = await executeQuery(singleQuery);
-        if (result && result.result) {
-          results.push(result);
-
-          const parsedResult = JSON.parse(result.result);
-          for (const [key, value] of Object.entries(parsedResult)) {
-            if (key === 'aggregate') {
-              if (typeof value === 'object' && value !== null) {
-                newAggregateResults = { ...newAggregateResults, ...value };
-              } else {
-                console.warn(`Unexpected aggregate value type: ${typeof value}`);
-              }
-            } else if (Array.isArray(value)) {
-              for (const item of value) {
-                uniqueResults.add(JSON.stringify({ [key]: item }));
-              }
-            }
-          }
-        }
-      }
-
-      setAggregateResults(newAggregateResults);
-
-      // Merge results
-      const mergedResult: QueryResponse = {
-        result: JSON.stringify(
-          {
-            ...Array.from(uniqueResults).reduce((acc: AccumulatedResult, curr) => {
-              const parsed = JSON.parse(curr);
-              const key = Object.keys(parsed)[0];
-              if (!acc[key]) acc[key] = [];
-              acc[key].push(parsed[key]);
-              return acc;
-            }, {}),
-            ...(Object.keys(newAggregateResults).length > 0 ? { aggregate: newAggregateResults } : {})
-          },
-          null,
-          2
-        ),
-        graph: results.reduce((acc, curr) => {
-          if (curr.graph) {
-            const accJson = acc ? JSON.parse(acc) : { Nodes: [], Edges: [] };
-            const currGraphJson = JSON.parse(curr.graph);
-            const currNodes = currGraphJson.Nodes ?? [];
-            const currEdges = currGraphJson.Edges ?? [];
-            const accNodes = accJson.Nodes;
-            const accEdges = accJson.Edges;
-            return JSON.stringify({
-              Nodes: [...accNodes, ...currNodes],
-              Edges: [...accEdges, ...currEdges]
-            });
-          }
-          return acc;
-        }, ''),
-      };
-
-      setOriginalQueryResult(mergedResult);
-      const parsedResult = JSON.parse(mergedResult.result);
-      const filteredData = filterResults(parsedResult);
-      const stringifiedFilteredData = JSON.stringify(filteredData, null, 2);
-      setFilteredResult(stringifiedFilteredData);
-
-      const endTime = performance.now();
-      setQueryStatus({
-        numQueries: queries.length,
-        status: 'succeeded',
-        time: (endTime - startTime) / 1000,
+      const report = await loadTrace(target);
+      if (request.current !== id) return;
+      setEditor(report.query);
+      setQueryStatus(null);
+      setRunbook(false);
+      setOriginalQueryResult({
+        result: JSON.stringify({ findings: report.findings }),
+        graph: JSON.stringify(report.graph),
       });
     } catch (err) {
-      console.error('App: Error occurred', err);
-      setError('An error occurred while executing the query: ' + err);
-      console.error(err);
-      setOriginalQueryResult(null);
-      setFilteredResult(null);
-      if (graphRef.current && typeof graphRef.current.resetGraph === 'function') {
-        graphRef.current.resetGraph();
-      }
-
-      const endTime = performance.now();
-      setQueryStatus({
-        numQueries: 1,
-        status: 'failed',
-        time: (endTime - startTime) / 1000,
-      });
+      if (request.current === id) setError(String(err));
     } finally {
-      setIsLoading(false);
+      if (request.current === id) setIsLoading(false);
     }
+  }, [stop]);
+
+  const run = async (text: string, expand = false) => {
+    stop();
+    const id = request.current;
+    const queries = splitQueries(text);
+    if (!queries.length) return;
+    setError(null);
+    setQueryTimestamp(Date.now());
+    setIsLoading(true);
+    const poll = async () => {
+      const start = performance.now();
+      try {
+        if (queries.length > 1 && queries.some(q => /^WATCH\b/i.test(q))) {
+          throw new Error('Run WATCH on its own. Select the statement or open a new editor.');
+        }
+        const results: QueryResponse[] = [];
+        for (const query of queries) {
+          const response = runbook || expand ? await executeQuery(query, true) : await executeQuery(query);
+          if (request.current !== id) return;
+          results.push(response);
+        }
+        const result = combine(results);
+        if (expand && originalQueryResult) {
+          result.graph = combine([originalQueryResult, result]).graph;
+        }
+        setOriginalQueryResult(result);
+        setQueryStatus({numQueries: queries.length, status: 'succeeded', time: (performance.now() - start) / 1000});
+        if (result.watch) {
+          setWatching(true);
+          timer.current = window.setTimeout(poll, 2000);
+        }
+      } catch (err) {
+        if (request.current !== id) return;
+        setWatching(false);
+        setError('An error occurred while executing the query: ' + err);
+        if (!expand) setOriginalQueryResult(null);
+        setFilteredResult(null);
+        setQueryStatus({numQueries: queries.length, status: 'failed', time: (performance.now() - start) / 1000});
+      } finally {
+        if (request.current === id) setIsLoading(false);
+      }
+    };
+    graphRef.current?.resetGraph();
+    await poll();
+  };
+
+  const changeEditor = (text: string, readOnly = runbook) => {
+    stop();
+    setEditor(text);
+    setRunbook(readOnly);
   };
 
   const filterResults = useCallback((results: any) => {
@@ -209,6 +205,7 @@ function App() {
         for (const [key, value] of Object.entries(resultData)) {
           if (key === 'aggregate' || !Array.isArray(value)) continue;
           const matches = value.filter(item => {
+            if (!item) return false;
             const namespace = item.$?.metadata?.namespace ?? item.metadata?.namespace ?? item.namespace;
             return highlighted.some(node => node.dataRefIds.has(key) && node.name === item.name
               && (namespace == null || node.namespace === namespace)
@@ -218,6 +215,8 @@ function App() {
         }
       }
 
+      // Trace findings and scalar projections have no object to filter by.
+      if (!Object.keys(filteredData).length) filteredData = resultData;
       const finalFilteredData = filterResults(filteredData);
       setFilteredResult(JSON.stringify(finalFilteredData, null, 2));
     } catch (err) {
@@ -319,7 +318,13 @@ function App() {
         </button>
         <div className="query-input">
           <QueryInput
-            onSubmit={handleQuerySubmit}
+            value={editor}
+            onChange={changeEditor}
+            onTrace={showTrace}
+            onStop={stop}
+            watching={watching}
+            runbook={runbook}
+            onSubmit={(query, selected) => run(selected || query)}
             isLoading={isLoading}
             queryStatus={queryStatus}
             isHistoryModalOpen={isHistoryModalOpen}
@@ -332,6 +337,11 @@ function App() {
             ref={graphRef}
             data={originalQueryResult?.graph ?? null} 
             onNodeHover={handleNodeHover}
+            onExpand={query => {
+              const previous = editor.trimEnd().replace(/^WATCH\s+/i, '');
+              changeEditor(previous ? previous + (previous.endsWith(';') ? '' : ';') + '\n' + query : query, true);
+              run(query, true);
+            }}
           />
         </div>
       </div>

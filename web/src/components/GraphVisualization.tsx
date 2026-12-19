@@ -7,6 +7,7 @@ export interface GraphNode {
   kind: string;
   name: string;
   namespace: string;
+  context?: string;
   dataRefIds: Set<string>;
   neighbors: GraphNode[];
   links: Link[];
@@ -16,6 +17,7 @@ interface Link {
   source: string;
   target: string;
   type: string;
+  evidence: Set<string>;
 }
 
 interface GraphData {
@@ -26,9 +28,53 @@ interface GraphData {
 interface GraphVisualizationProps {
   data: string | null;
   onNodeHover: (highlightedNodes: Set<GraphNode>) => void;
+  onExpand?: (query: string) => void;
 }
 
-const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(({ data, onNodeHover }, ref) => {
+// Kinds are query identifiers, including API-qualified names such as deployments.apps.
+const isKind = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z][A-Za-z0-9]*)*$/.test(value);
+
+function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: string) => void }) {
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [message, setMessage] = useState('Loading related kinds…');
+  const [kind, setKind] = useState('');
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch(`/api/relationships?kind=${encodeURIComponent(node.kind)}`, { signal: request.signal })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(data => {
+        setKinds(data.kinds.filter(isKind));
+        setMessage('No related kinds available.');
+      })
+      .catch(() => {
+        if (!request.signal.aborted) setMessage('Could not load related kinds.');
+      });
+    return () => request.abort();
+  }, [node.kind]);
+
+  if (!kinds.length) return <span role="status">{message}</span>;
+  const expand = () => {
+    if (!kinds.includes(kind)) return;
+    const namespace = node.namespace ? `, namespace: ${JSON.stringify(node.namespace)}` : '';
+    onExpand(`MATCH (a:${node.kind} {name: ${JSON.stringify(node.name)}${namespace}})->(b:${kind}) RETURN a, b`);
+  };
+  return (
+    <div className="node-expand">
+      <select aria-label="Related kind" value={kind} onChange={event => setKind(event.target.value)}>
+        <option value="" disabled>Choose related kind</option>
+        {kinds.map(k => <option key={k}>{k}</option>)}
+      </select>
+      <button disabled={!kind} onClick={expand}>Expand</button>
+    </div>
+  );
+}
+
+const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(({ data, onNodeHover, onExpand }, ref) => {
   const fgRef = useRef<any>();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
@@ -64,7 +110,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
           continue;
         }
         nodes.set(id, {
-          id, kind: node.Kind, name: node.Name, namespace: node.Namespace,
+          id, kind: node.Kind, name: node.Name, namespace: node.Namespace, context: node.Context,
           dataRefIds: new Set([node.Id]), neighbors: [], links: [],
         });
       }
@@ -74,8 +120,11 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
         const source = nodes.get(edge.From);
         const target = nodes.get(edge.To);
         const key = JSON.stringify([edge.From, edge.To, edge.Type]);
-        if (!source || !target || links.has(key)) continue;
-        const link = { source: edge.From, target: edge.To, type: edge.Type };
+        if (!source || !target) continue;
+        // A trace can include several routes to the same backend.
+        const link = links.get(key) ?? { source: edge.From, target: edge.To, type: edge.Type, evidence: new Set<string>() };
+        if (edge.Evidence) link.evidence.add(edge.Evidence);
+        if (links.has(key)) continue;
         links.set(key, link);
         source.neighbors.push(target);
         target.neighbors.push(source);
@@ -117,7 +166,8 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
   const [highlightNodes, setHighlightNodes] = useState(new Set());
   const [highlightLinks, setHighlightLinks] = useState(new Set());
   const [hoverNode, setHoverNode] = useState(null);
-  const [isHighlightLocked, setIsHighlightLocked] = useState(false);
+  const [selected, setSelected] = useState<GraphNode | null>(null);
+  const isHighlightLocked = selected !== null;
 
   const handleNodeHover = useCallback((node: any) => {
     if (!isHighlightLocked) {
@@ -151,40 +201,15 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
     }
   }, [onNodeHover, isHighlightLocked]);
 
-  const handleNodeClick = useCallback((node: any, event: any) => {
-    if (node) {
-      const newHighlightNodes = new Set([node, ...(node.neighbors || [])]);
-      setHighlightNodes(newHighlightNodes);
-      setHighlightLinks(new Set(node.links || []));
-      setIsHighlightLocked(true);
-      onNodeHover(newHighlightNodes);
-
-      // Zoom in on the clicked node
-      const distance = 40;
-      const distRatio = 1 + distance/Math.hypot(node.x, node.y, node.z);
-
-      fgRef.current.centerAt(node.x, node.y, 1000);
-      fgRef.current.zoom(5, 1000);
-    } else {
-      setHighlightNodes(new Set());
-      setHighlightLinks(new Set());
-      setIsHighlightLocked(false);
-      onNodeHover(new Set());
-    }
-  }, [onNodeHover, fgRef]);
-
-  const handleCanvasClick = useCallback(() => {
-    if (isHighlightLocked) {
-      setHighlightNodes(new Set());
-      setHighlightLinks(new Set());
-      setIsHighlightLocked(false);
-      onNodeHover(new Set());
-
-      // Reset zoom and center
-      fgRef.current.centerAt();
-      fgRef.current.zoom(1, 1000);
-    }
-  }, [isHighlightLocked, onNodeHover, fgRef]);
+  const handleNodeClick = useCallback((node: GraphNode & { x?: number; y?: number }) => {
+    const highlighted = new Set([node, ...node.neighbors]);
+    setHighlightNodes(highlighted);
+    setHighlightLinks(new Set(node.links));
+    setSelected(node);
+    onNodeHover(highlighted);
+    fgRef.current.centerAt(node.x, node.y, 1000);
+    fgRef.current.zoom(5, 1000);
+  }, [onNodeHover]);
 
   const nodeCanvasObject = useCallback((node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
     ctx.save();  // Save the current canvas state
@@ -342,12 +367,22 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
     setHighlightNodes(new Set());
     setHighlightLinks(new Set());
     setHoverNode(null);
-    setIsHighlightLocked(false);
+    setSelected(null);
     if (fgRef.current) {
       fgRef.current.centerAt();
       fgRef.current.zoom(1, 1000);
     }
   }, []);
+
+  useEffect(() => {
+    if (selected && !graphData.nodes.includes(selected)) resetGraph();
+  }, [graphData, selected, resetGraph]);
+
+  const handleCanvasClick = useCallback(() => {
+    if (!selected) return;
+    resetGraph();
+    onNodeHover(new Set());
+  }, [selected, resetGraph, onNodeHover]);
 
   useImperativeHandle(ref, () => ({
     resetGraph
@@ -386,6 +421,42 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
           backgroundColor={theme === 'dark' ? "rgb(18,18,18)" : "rgb(240, 240, 240)"}
           nodeLabel={""}
         />
+        {graphData.nodes.length > 0 && (
+          <select className="resource-picker" aria-label="Inspect resource" value={selected?.id ?? ''}
+            onChange={event => {
+              const node = graphData.nodes.find(n => n.id === event.target.value);
+              if (node) handleNodeClick(node);
+              else handleCanvasClick();
+            }}>
+            <option value="">Inspect resource…</option>
+            {graphData.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}
+          </select>
+        )}
+        {selected && (
+          <aside className="node-inspector" aria-label="Resource details">
+            <header>
+              <div>
+                <span>{[selected.context, selected.namespace, selected.kind].filter(Boolean).join(' / ')}</span>
+                <strong>{selected.name}</strong>
+              </div>
+              <button aria-label="Close details" onClick={handleCanvasClick}>×</button>
+            </header>
+            {onExpand && !selected.context && selected.name && isKind(selected.kind) &&
+              <ExpandNode key={selected.id} node={selected} onExpand={onExpand} />}
+            {selected.links.length === 0 ? <span>No connections in this graph.</span> : (
+              <ul aria-label="Connections">
+                {selected.links.map((link, i) => (
+                  <li key={i}>
+                    <strong>{selected.neighbors[i].id}</strong>
+                    {link.evidence.size > 0
+                      ? Array.from(link.evidence, text => <span key={text}>{text}</span>)
+                      : <span>{link.type.replace(/_/g, ' ').toLowerCase()}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        )}
       </div>
     </div>
   );

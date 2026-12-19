@@ -206,15 +206,31 @@ cyphernetes query 'MATCH (d:Deployment {name: "nginx"}) RETURN d'
 
 ## Web
 
-The `web` command starts a web server that lets you interact with Cyphernetes using a web interface.
-
-To start the web server, run:
+Open the local URL printed by one of these commands. The server listens on `127.0.0.1` and tries port 8080 first. Pass `--port 0` for an available port. Stop it with Ctrl+C.
 
 ```bash
-cyphernetes web
+cyphernetes web --context staging -n shop
+cyphernetes web -f examples/trace/shop.yaml
+cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-You can then visit `http://localhost:8080` in your browser to interact with Cyphernetes.
+Plain `web` uses your Kubernetes credentials and can make changes. Use `--dry-run` to preview writes. File and trace sessions are read-only. Files are read once when the server starts. Select a namespace in the editor header or use `-n` at startup.
+
+### Investigate a path
+
+1. Run the third command from the repository root. The graph and findings include incomplete paths such as the missing Service referenced by `/offers`. The editor contains a query for the complete paths.
+2. Choose `Service/production/checkout` under **Inspect resource** or click it in the graph. Inspect the selector and EndpointSlice label. Choose `pods` and click **Expand**. This runs one new read, keeps the original graph and appends the statement to the editor.
+3. Edit a statement, select it and press Shift+Enter. With no selection, **Execute Query** runs all statements. Click **Trace ingress/shop** to restore the original investigation.
+
+Prefix a single query with `EXPLAIN` to inspect its plan. Use `WATCH` to repeat a read every two seconds after the last request finishes. Editing the query, switching namespaces, an error or **Stop watching** ends polling. Use live data to see changes.
+
+### Save a runbook
+
+Open **Runbooks**, enter a name and select **Save**. The text stays in this browser for the current server address and port. **Download .cypher** saves the text for version control. Include `//` comments, separate statements with semicolons and use distinct variables to keep results easy to read.
+
+Try **Open .cypher** with `examples/trace/checkout.cypher`. Review the queries, context and namespace before running them. Loading a runbook fills the editor and puts it in read-only mode for execution. You can still edit the text. The server rejects writes and context switches on replay. **New query** clears the editor and returns to the session's original mode.
+
+Runbooks contain queries and notes. Save the [snapshot](./offline.md) separately if you need to reproduce the same results. Review both files before sharing.
 
 ## Custom Relationships
 

@@ -47,6 +47,14 @@ RETURN s.metadata.name, e.endpoints, p.metadata.name, p.status.conditions
 
 The first hop uses the EndpointSlice's `kubernetes.io/service-name` label. The second follows Pod target references. An address can have no Pod reference, especially for an externally managed backend.
 
+## Continue in the browser
+
+```bash
+cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
+```
+
+Open the printed URL. Click a node to see the fields that connect it to its neighbors. Expand another relationship or edit the generated query, then [save a runbook](./cli.md#save-a-runbook) to repeat the investigation.
+
 ## Save the inputs
 
 ```bash

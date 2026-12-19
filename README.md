@@ -42,6 +42,14 @@ A Service without a selector can appear here by design. Both queries only read r
 
 See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
 
+## Open a trace and save a runbook
+
+```bash
+cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
+```
+
+Open the printed URL, select the checkout Service and expand its Pods. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](docs/docs/cli.md#web)
+
 ## Keep an eye on missing backends
 
 ```bash
@@ -93,7 +101,7 @@ A mixture of ASCII-art, SQL and JSONPath, it lets the user express Kubernetes gr
 Cyphernetes works out-of-the-box with your CRDs, supports multi-cluster queries, and more.
 
 There are multiple ways to run Cyphernetes queries:
-1. Using the web client by running `cyphernetes web` from your terminal, then visiting `http://localhost:8080`
+1. Using the web client by running `cyphernetes web` from your terminal, then visiting the printed local URL
 2. Using the interactive shell by running `cyphernetes shell` in your terminal
 3. Running a single query from the command line by running `cyphernetes query "your query"` - great for scripting and CI/CD pipelines
 4. Using the `kubectl cypher` plugin (install using Krew or download from latest release)

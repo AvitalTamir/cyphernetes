@@ -24,7 +24,7 @@ func TestAutocompleteUsesActiveProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := gin.New()
-	setupAPIRoutes(router)
+	setupAPIRoutes(router, "", "")
 	autocomplete := func(query string) string {
 		return "/api/autocomplete?query=" + url.QueryEscape(query) + "&position=" + strconv.Itoa(len(query))
 	}
