@@ -30,7 +30,7 @@ Saved queries and `.cypher` files open in **Read only** mode. You can edit the t
 
 ## Save or share a query
 
-Separate statements with `;` and add notes using `//` or `/* … */`. Run a `WATCH` statement on its own.
+Separate statements with `;` and add notes using `//` or `/* … */`.
 
 Open **Saved queries**, type `Checkout readiness` in **Query name** and click **Save**. Reuse the same name to **Update** the browser copy.
 

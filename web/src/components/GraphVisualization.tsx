@@ -223,7 +223,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
 
   useImperativeHandle(ref, () => ({ resetGraph: () => inspect(null) }));
   useEffect(() => {
-    // A WATCH refresh can change the neighbors of the inspected resource.
+    // A refresh can change the neighbors of the inspected resource.
     if (active) inspect(graph.nodes.find(node => node.id === selected?.id) ?? null);
     else setView(initialView);
   }, [graph]);

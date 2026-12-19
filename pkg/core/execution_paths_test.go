@@ -177,7 +177,7 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 		t.Fatalf("merged aggregate count = %v, want 2", got)
 	}
 
-	// A WATCH poll reuses the executor and AST but must fetch fresh objects.
+	// A --watch poll reuses the executor and AST but must fetch fresh objects.
 	p.resources["Service"] = nil
 	result, err = executor.Execute(ast, "default")
 	if err != nil || p.reads != 6 || len(result.Graph.Edges) != 0 {

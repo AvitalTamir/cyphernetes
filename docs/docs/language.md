@@ -76,7 +76,7 @@ MATCH (d:Deployment {name: "coredns", namespace: "kube-system"})
 RETURN d.spec.replicas
 ```
 
-The result keys are `staging_d` and `production_d`. File queries, the playground, MCP, `EXPLAIN` and `WATCH` reject `IN`.
+The result keys are `staging_d` and `production_d`. File queries, the playground, MCP, `EXPLAIN`, `--watch` and automatic refresh in the web client reject `IN`.
 
 ## Advanced pattern matching
 
@@ -229,11 +229,13 @@ Use one bounded relationship between two typed nodes in a read-only query. To sp
 
 ## Explain and watch
 
-Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects. The CLI can also [watch a query for changes](./cli.md#watch-a-query).
+Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects.
 
 ```graphql
 EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
 ```
+
+To follow changes, keep the original `MATCH` query and use [`--watch` in the CLI](./cli.md#watch-a-query) or [auto-refresh in the web client](./web-client/queries.md#refresh-a-live-query).
 
 ## Mutating the graph
 

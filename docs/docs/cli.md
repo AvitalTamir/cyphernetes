@@ -54,16 +54,18 @@ cyphernetes query -f docs/static/playground/shop.yaml \
 
 ## Watch a query
 
+Pass `--watch` to `cyphernetes query` or `kubectl cypher`. Both commands print the first result as one JSON line, then print a new line only when the result changes. Press **Ctrl+C** to stop.
+
 ```bash
-cyphernetes query -n production --interval 5s --graph '
-  WATCH MATCH (s:Service {name: "checkout"})
-  OPTIONAL MATCH (s)->(p:Pod)
-  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
+cyphernetes query -n shop --watch 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
+kubectl cypher -n shop --watch --interval 5s 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
 ```
 
-`WATCH` prints the first result as one JSON line, then prints only changes. It waits two seconds between reads by default. Changes between polls can go unnoticed. Press Ctrl+C to stop.
+The CLI waits two seconds between reads by default. Set `--interval` to a positive duration to change the delay. Polling can miss changes between reads. It does not use the Kubernetes Watch API.
 
-Use `-f PATH` to reread a file or directory on each poll. `WATCH` requires JSON and a read-only query. It rejects stdin and `IN`.
+Use `-f PATH` to reread a file or directory on each poll. `--watch` requires a read-only query and JSON output. It rejects stdin, `IN` and `EXPLAIN`.
+
+The [web client](./web-client/queries.md#refresh-a-live-query) can refresh queries on live clusters. The interactive shell, playground and MCP run each query once.
 
 ## Trace an Ingress or Service
 

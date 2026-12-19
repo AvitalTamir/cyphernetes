@@ -77,13 +77,13 @@ Use **Saved queries** to keep the editor text for later or open [checkout.cypher
 ## Keep an eye on missing backends
 
 ```bash
-cyphernetes query -n production --graph '
-  WATCH MATCH (s:Service {name: "checkout"})
+cyphernetes query -n production --watch --graph '
+  MATCH (s:Service {name: "checkout"})
   OPTIONAL MATCH (s)->(p:Pod)
   RETURN s.metadata.name, p.metadata.name, p.status.conditions'
 ```
 
-Checkout stays in the output even if its last Pod disappears. The CLI prints the initial result and each change as JSON lines. See [watch and explain](docs/docs/cli.md#watch-a-query) and [bounded paths](docs/docs/language.md#follow-indirect-relationships).
+Checkout stays in the output even if its last Pod disappears. [`--watch`](docs/docs/cli.md#watch-a-query) polls every two seconds and prints the initial result and any changes as JSON lines. In the [web client](docs/docs/web-client/queries.md#refresh-a-live-query), enter the same query and choose a refresh interval next to **Run query**.
 
 ## Startup and discovery
 
@@ -165,4 +165,3 @@ Cyphernetes is open-sourced under the Apache 2.0 license. See the [LICENSE](LICE
   * [Noé Tarbouriech](https://github.com/noetarbouriech)
   * [Michael Darin](https://github.com/mdarin)
   * [Anand Francis Joseph](https://github.com/anandf)
-

@@ -115,6 +115,8 @@ By default, stdout contains just the result data. With `--graph`, JSON contains 
 - `--context string`: The kubeconfig context to use (defaults to the current context)
 - `--format string`: Output format (json or yaml) (default "json")
 - `--graph` includes the resource graph with the results
+- `--watch` polls a read-only query and prints the first result and subsequent changes as JSON lines
+- `--interval` sets the delay between polls with `--watch` (default `2s`)
 - `--dry-run`: Enable dry-run mode for all operations
 - `--no-color`: Disable colored output
 - `-r, --raw-output`: Disable JSON output formatting
@@ -127,6 +129,13 @@ By default, stdout contains just the result data. With `--graph`, JSON contains 
 ```bash
 kubectl cypher "MATCH (p:Pod) RETURN p.metadata.name, p.status.phase"
 ```
+
+### Watch Pod phases
+```bash
+kubectl cypher --watch --interval 5s "MATCH (p:Pod) RETURN p.metadata.name, p.status.phase"
+```
+
+The plugin repeats the query, so it can miss changes between polls. Press Ctrl+C to stop. With `-f PATH`, each poll rereads the file or directory.
 
 ### Find pods connected to services
 ```bash

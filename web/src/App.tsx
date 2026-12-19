@@ -45,7 +45,7 @@ function App() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [editor, setEditor] = useState('');
   const [runbook, setRunbook] = useState(false);
-  const [watching, setWatching] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const timer = useRef<number>();
   const request = useRef(0);
   const [filterManagedFields, setFilterManagedFields] = useState(true);
@@ -70,7 +70,7 @@ function App() {
   const stop = useCallback(() => {
     request.current++;
     window.clearTimeout(timer.current);
-    setWatching(false);
+    setRefreshing(false);
     setIsLoading(false);
   }, []);
 
@@ -104,7 +104,7 @@ function App() {
     }
   }, [stop]);
 
-  const run = async (text: string, expand = false) => {
+  const run = async (text: string, { expand = false, interval = 0 } = {}) => {
     stop();
     const id = request.current;
     const queries = splitQueries(text);
@@ -112,15 +112,16 @@ function App() {
     setError(null);
     setIsPanelOpen(true);
     setIsLoading(true);
+    setRefreshing(interval > 0);
     const poll = async () => {
       const start = performance.now();
       try {
-        if (queries.length > 1 && queries.some(q => /^WATCH\b/i.test(q))) {
-          throw new Error('Run WATCH on its own. Select the statement or open a new editor.');
+        if (interval && (queries.length !== 1 || /^EXPLAIN\b/i.test(queries[0]))) {
+          throw new Error('Select a single read query to refresh.');
         }
         const results: QueryResponse[] = [];
         for (const query of queries) {
-          const response = runbook || expand ? await executeQuery(query, true) : await executeQuery(query);
+          const response = runbook || expand || interval ? await executeQuery(query, true) : await executeQuery(query);
           if (request.current !== id) return;
           results.push(response);
         }
@@ -130,13 +131,10 @@ function App() {
         }
         setOriginalQueryResult({ ...result, optional: queries.some(q => /\bOPTIONAL\s+MATCH\b/i.test(q)) });
         setQueryStatus({numQueries: queries.length, status: 'succeeded', time: (performance.now() - start) / 1000});
-        if (result.watch) {
-          setWatching(true);
-          timer.current = window.setTimeout(poll, 2000);
-        }
+        if (interval) timer.current = window.setTimeout(poll, interval * 1000);
       } catch (err) {
         if (request.current !== id) return;
-        setWatching(false);
+        setRefreshing(false);
         setError('An error occurred while executing the query: ' + err);
         if (!expand) setOriginalQueryResult(null);
         setQueryStatus({numQueries: queries.length, status: 'failed', time: (performance.now() - start) / 1000});
@@ -231,9 +229,9 @@ function App() {
         onChange={changeEditor}
         onTrace={showTrace}
         onStop={stop}
-        watching={watching}
+        refreshing={refreshing}
         runbook={runbook}
-        onSubmit={(query, selected) => run(selected || query)}
+        onSubmit={(query, selected, interval) => run(selected || query, { interval })}
         isLoading={isLoading}
         queryStatus={queryStatus}
         isHistoryModalOpen={isHistoryModalOpen}
@@ -251,7 +249,7 @@ function App() {
           onExpand={query => {
             setEditor(appendQuery(editor, query));
             setRunbook(true);
-            run(query, true);
+            run(query, { expand: true });
           }}
         />
       </section>

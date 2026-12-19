@@ -51,7 +51,7 @@ Click the **checkout** Service, or choose `Service/production/checkout` from **I
 
 Search filters keys and values while preserving the path to each match. **Hide managed fields** hides `metadata.managedFields` by default when metadata is present. Clear the search and move off the map to see all the returned fields. Highlighting a path narrows matching resource rows. Trace checks, scalar-only results and `OPTIONAL MATCH` rows keep their full structure.
 
-**Expand** offers kinds related to the selected kind. A query can still return no matches. You cannot expand a resource from an explicit `IN` context. Expansion stops any watch, removes `WATCH` from the editor and switches to read-only mode.
+**Expand** offers kinds related to the selected kind. A query can still return no matches. You cannot expand a resource from an explicit `IN` context. Expansion stops automatic refresh and switches to read-only mode.
 
 ## Restore the trace
 

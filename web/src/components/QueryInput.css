@@ -77,6 +77,18 @@
 }
 .query-status { margin-left: auto; color: var(--muted); font-size: 12px; }
 .query-status .failed { color: var(--danger); }
+.run-controls { display: flex; position: relative; }
+.run-controls:has(details) > button { border-radius: 6px 0 0 6px; }
+.run-controls summary.submit-button {
+  list-style: none;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 40%, transparent);
+  border-radius: 0 6px 6px 0;
+  padding-inline: 9px;
+  gap: 5px;
+}
+.run-controls summary::-webkit-details-marker { display: none; }
+.run-controls .picker-list { width: 154px; z-index: 4; }
+.run-controls .picker-list strong { display: block; padding: 6px 9px; font-size: 12px; color: var(--muted); }
 .submit-button {
   display: inline-flex;
   gap: 7px;

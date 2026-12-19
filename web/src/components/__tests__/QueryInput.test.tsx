@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { render, fireEvent, screen, waitFor, act } from '@testing-library/react';
 import { expect, test, describe, vi, beforeEach } from 'vitest';
 import QueryInput from '../QueryInput';
@@ -69,6 +70,27 @@ describe('QueryInput Component', () => {
     expect(field).toHaveValue(prefix + 'm');
   });
 
+  test('refresh uses the selection and stopping does not submit the form', async () => {
+    const onSubmit = vi.fn();
+    function Editor() {
+      const [refreshing, setRefreshing] = React.useState(false);
+      return <QueryInput value="MATCH (p:Pod) RETURN p; MATCH (s:Service) RETURN s" refreshing={refreshing}
+        onStop={() => flushSync(() => setRefreshing(false))} isLoading={false}
+        onSubmit={(...args) => { onSubmit(...args); setRefreshing(true); }}
+        queryStatus={null} isHistoryModalOpen={false} setIsHistoryModalOpen={() => {}} isPanelOpen />;
+    }
+    render(<Editor />);
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    const query = 'MATCH (p:Pod) RETURN p';
+    field.setSelectionRange(0, query.length);
+    fireEvent.click(await screen.findByLabelText('Auto-refresh interval, 2s'));
+    fireEvent.click(screen.getByText('5 seconds'));
+    expect(onSubmit).toHaveBeenCalledWith(field.value, query, 5);
+    fireEvent.click(screen.getByText('Stop refreshing'));
+    expect(screen.getByText('Run query')).toBeEnabled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   test('submits query when button is clicked', () => {
     const mockOnSubmit = vi.fn();
     render(
@@ -88,7 +110,7 @@ describe('QueryInput Component', () => {
     const submitButton = screen.getByText('Run query');
     fireEvent.click(submitButton);
 
-    expect(mockOnSubmit).toHaveBeenCalledWith('MATCH (n) RETURN n', null);
+    expect(mockOnSubmit).toHaveBeenCalledWith('MATCH (n) RETURN n', null, 0);
   });
 
   test('uses textarea offsets for selected text from a CRLF runbook', () => {
@@ -100,7 +122,7 @@ describe('QueryInput Component', () => {
     const field = screen.getByRole('textbox') as HTMLTextAreaElement;
     field.setSelectionRange(field.value.indexOf(last), field.value.length);
     fireEvent.click(screen.getByText('Run query'));
-    expect(onSubmit).toHaveBeenCalledWith(query, last);
+    expect(onSubmit).toHaveBeenCalledWith(query, last, 0);
   });
 
   test('disables submit button when loading', () => {
