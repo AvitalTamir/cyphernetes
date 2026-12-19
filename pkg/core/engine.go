@@ -1,10 +1,8 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 
 	"github.com/avitaltamir/cyphernetes/pkg/provider"
@@ -37,7 +35,8 @@ type QueryResult struct {
 }
 
 type QueryExecutor struct {
-	provider provider.Provider
+	provider  provider.Provider
+	discovery *discovery
 }
 
 var (
@@ -68,7 +67,8 @@ func NewQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 	}
 
 	return &QueryExecutor{
-		provider: p,
+		provider:  p,
+		discovery: &discovery{base: GetRelationshipRules()},
 	}, nil
 }
 
@@ -122,155 +122,9 @@ func (q *QueryExecutor) Execute(ast *Expression, namespace string, opts ...Execu
 		return QueryResult{}, fmt.Errorf("error rewriting query: %w", err)
 	}
 	if rewrittenAst != nil {
-		ast = rewrittenAst
+		return q.execute(rewrittenAst, namespace, ast.Clauses[0].(*MatchClause).Nodes, opts...)
 	}
-
-	result, err := q.ExecuteSingleQuery(ast, namespace, opts...)
-	if err != nil {
-		return result, err
-	}
-
-	// If this was a rewritten query, merge and deduplicate the results
-	if rewrittenAst != nil {
-		// Merge results with special pattern
-		mergedResults := make(map[string]interface{})
-		expResults := make(map[string][]interface{})
-		aggregateResults := make(map[string]interface{})
-		mergedGraph := Graph{
-			Nodes: []Node{},
-			Edges: []Edge{},
-		}
-		seenEdges := make(map[string]bool)
-
-		// First pass: collect all expanded results
-		for key, value := range result.Data {
-			if key == "aggregate" {
-				// Handle aggregate results separately
-				if aggMap, ok := value.(map[string]interface{}); ok {
-					for aggKey, aggValue := range aggMap {
-						// Check if this is an expanded aggregate result
-						if strings.HasPrefix(aggKey, "__exp__") {
-							// Parse the expanded aggregate key: __exp__<type>__<name>__<index>
-							parts := strings.Split(aggKey, "__")
-							if len(parts) >= 5 {
-								aggType := parts[2] // sum, count, etc.
-								aggName := parts[3] // original name or alias
-
-								// Initialize if not exists
-								if _, exists := aggregateResults[aggName]; !exists {
-									if aggType == "sum" {
-										aggregateResults[aggName] = float64(0)
-									} else if aggType == "count" {
-										aggregateResults[aggName] = 0
-									} else {
-										aggregateResults[aggName] = make([]interface{}, 0)
-									}
-								}
-
-								// Merge based on aggregate type
-								switch aggType {
-								case "sum":
-									if aggValue != nil {
-										currentSum := aggregateResults[aggName].(float64)
-										switch v := aggValue.(type) {
-										case float64:
-											aggregateResults[aggName] = currentSum + v
-										case int:
-											aggregateResults[aggName] = currentSum + float64(v)
-										case int64:
-											aggregateResults[aggName] = currentSum + float64(v)
-										}
-									}
-								case "count":
-									if aggValue != nil {
-										currentCount := aggregateResults[aggName].(int)
-										if count, ok := aggValue.(int); ok {
-											aggregateResults[aggName] = currentCount + count
-										}
-									}
-								default:
-									// For other aggregates, collect all non-nil values
-									if aggValue != nil {
-										arr := aggregateResults[aggName].([]interface{})
-										aggregateResults[aggName] = append(arr, aggValue)
-									}
-								}
-							}
-						}
-					}
-				}
-			} else if strings.Contains(key, "__exp__") {
-				// Extract original variable name (everything before __exp__)
-				origVar := strings.Split(key, "__exp__")[0]
-				if expResults[origVar] == nil {
-					expResults[origVar] = make([]interface{}, 0)
-				}
-				if valueSlice, ok := value.([]interface{}); ok && len(valueSlice) > 0 {
-					expResults[origVar] = append(expResults[origVar], valueSlice...)
-				}
-			} else {
-				mergedResults[key] = value
-			}
-		}
-
-		// Add aggregated results back to merged results
-		if len(aggregateResults) > 0 {
-			mergedResults["aggregate"] = aggregateResults
-		}
-
-		// Clean up node IDs and add to merged graph
-		for _, node := range result.Graph.Nodes {
-			if strings.Contains(node.Id, "__exp__") {
-				node.Id = strings.Split(node.Id, "__exp__")[0]
-			}
-			mergedGraph.Nodes = append(mergedGraph.Nodes, node)
-		}
-
-		// Clean up and deduplicate edges
-		for _, edge := range result.Graph.Edges {
-			if strings.Contains(edge.From, "__exp__") {
-				edge.From = strings.Split(edge.From, "__exp__")[0]
-			}
-			if strings.Contains(edge.To, "__exp__") {
-				edge.To = strings.Split(edge.To, "__exp__")[0]
-			}
-			edgeKey := fmt.Sprintf("%s-%s-%s", edge.From, edge.To, edge.Type)
-			if !seenEdges[edgeKey] {
-				seenEdges[edgeKey] = true
-				mergedGraph.Edges = append(mergedGraph.Edges, edge)
-			}
-		}
-
-		// Second pass: merge expanded results and deduplicate
-		for origVar, values := range expResults {
-			if len(values) > 0 {
-				// Deduplicate values
-				seen := make(map[string]interface{})
-				deduped := make([]interface{}, 0)
-
-				for _, val := range values {
-					// Convert value to string for comparison
-					valBytes, err := json.Marshal(val)
-					if err != nil {
-						continue
-					}
-					valStr := string(valBytes)
-
-					if _, exists := seen[valStr]; !exists {
-						seen[valStr] = val
-						deduped = append(deduped, val)
-					}
-				}
-
-				mergedResults[origVar] = deduped
-			}
-		}
-
-		result.Data = mergedResults
-		result.Graph = mergedGraph
-	}
-
-	return result, nil
+	return q.ExecuteSingleQuery(ast, namespace, opts...)
 }
 
 func GetQueryExecutorInstance(p provider.Provider) *QueryExecutor {
@@ -281,7 +135,7 @@ func GetQueryExecutorInstance(p provider.Provider) *QueryExecutor {
 	return executor
 }
 
-// InitQueryExecutor initializes the shared executor, including schema discovery and relationships.
+// InitQueryExecutor initializes the shared executor. Schema discovery is lazy.
 func InitQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 	once.Do(func() {
 		executorInstance, executorInitErr = NewQueryExecutor(p)
@@ -292,10 +146,8 @@ func InitQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 		if executorInitErr = InitGVRCache(p); executorInitErr != nil {
 			return
 		}
-		if executorInitErr = InitResourceSpecs(p); executorInitErr != nil {
-			return
-		}
-		InitializeRelationships(ResourceSpecs, p)
+		loadUserRules(p)
+		executorInstance.discovery = &discovery{base: GetRelationshipRules()}
 	})
 	return executorInstance, executorInitErr
 }
@@ -339,6 +191,9 @@ func GetContextQueryExecutor(context string) (*QueryExecutor, error) {
 
 	if contextExecutors == nil {
 		contextExecutors = make(map[string]*QueryExecutor)
+	}
+	if d := executorInstance.discovery; d != nil {
+		executor.discovery = &discovery{base: d.base}
 	}
 	contextExecutors[context] = executor
 	return executor, nil

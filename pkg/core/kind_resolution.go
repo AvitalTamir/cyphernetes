@@ -86,6 +86,28 @@ func FindPotentialKinds(sourceKind string, provider provider.Provider) ([]string
 
 // FindPotentialKindsIntersection returns the intersection of possible kinds from multiple relationships
 func FindPotentialKindsIntersection(relationships []*Relationship, provider provider.Provider) ([]string, error) {
+	return intersectRelatedKinds(relationships, func(kind string) ([]string, error) {
+		return FindPotentialKinds(kind, provider)
+	})
+}
+
+func (q *QueryExecutor) potentialKinds(relationships []*Relationship) ([]string, error) {
+	if q.discovery == nil {
+		return FindPotentialKindsIntersection(relationships, q.provider)
+	}
+	if err := q.EnsureRelationships(); err != nil {
+		return nil, err
+	}
+	return intersectRelatedKinds(relationships, func(kind string) ([]string, error) {
+		gvr, err := q.findGVR(kind)
+		if err != nil {
+			return nil, err
+		}
+		return q.discovery.kinds[qualifiedResource(gvr)], nil
+	})
+}
+
+func intersectRelatedKinds(relationships []*Relationship, lookup func(string) ([]string, error)) ([]string, error) {
 	debugLog("FindPotentialKindsIntersection: Starting with relationships: %+v", relationships)
 	if len(relationships) == 0 {
 		debugLog("FindPotentialKindsIntersection: no relationships provided")
@@ -135,7 +157,7 @@ func FindPotentialKindsIntersection(relationships []*Relationship, provider prov
 	}
 
 	result := make(map[string]bool)
-	initialPotentialKinds, err := FindPotentialKinds(firstKnownKind, provider)
+	initialPotentialKinds, err := lookup(firstKnownKind)
 	if err != nil {
 		return nil, fmt.Errorf("%s", err)
 	}
@@ -150,7 +172,7 @@ func FindPotentialKindsIntersection(relationships []*Relationship, provider prov
 			continue
 		}
 
-		potentialKinds, err := FindPotentialKinds(kind, provider)
+		potentialKinds, err := lookup(kind)
 		if err != nil {
 			return nil, fmt.Errorf("unable to determine kind for nodes in relationship >> %s", err)
 		}

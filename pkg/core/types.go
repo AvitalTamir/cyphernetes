@@ -35,6 +35,7 @@ type MatchClause struct {
 	Nodes         []*NodePattern
 	Relationships []*Relationship
 	ExtraFilters  []*Filter
+	Optional      []*MatchClause
 }
 
 // Filter represents a filter condition in a WHERE clause
@@ -136,6 +137,8 @@ type Relationship struct {
 	Direction          Direction
 	LeftNode           *NodePattern
 	RightNode          *NodePattern
+	MinHops            int // Both bounds are zero for a direct relationship.
+	MaxHops            int
 }
 
 // NodeRelationshipList represents a list of nodes and relationships

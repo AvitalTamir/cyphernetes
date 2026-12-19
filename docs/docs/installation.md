@@ -1,12 +1,10 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
 ---
 
 # Installation
 
-
-
-Cyphernetes can be installed in multiple ways depending on your operating system and preferences.
+Try the [playground](/playground) in your browser. For the CLI, [local web client](./web-client/queries.md) or MCP server, install the `cyphernetes` binary.
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
@@ -14,81 +12,53 @@ import TabItem from '@theme/TabItem';
 <Tabs>
 <TabItem value="homebrew" label="Homebrew" default>
 
-The easiest way to install Cyphernetes on macOS or Linux is via Homebrew:
+On macOS or Linux, run
 
 ```bash
 brew install cyphernetes
 ```
 
 </TabItem>
-<TabItem value="goGet" label="Using Go">
+<TabItem value="go" label="Go">
+
 ```bash
-   go install github.com/avitaltamir/cyphernetes/cmd/cyphernetes@latest
+go install github.com/avitaltamir/cyphernetes/cmd/cyphernetes@latest
 ```
+
+Make sure your Go bin directory is on `PATH`.
+
 </TabItem>
-<TabItem value="binary" label="Binary Download">
+<TabItem value="binary" label="Download">
 
-You can download the pre-compiled binary for your operating system:
+Choose the [latest release](https://github.com/AvitalTamir/cyphernetes/releases/latest) for your operating system and CPU. The files use `darwin` for macOS, `amd64` for x86-64 and `arm64` for Apple silicon or 64-bit ARM.
 
-<h3>Linux</h3>
+On macOS or Linux, make the file executable and put it on your `PATH`. For example, on Linux x86-64, run
+
 ```bash
-# For AMD64
-curl -LO https://github.com/avitaltamir/cyphernetes/releases/latest/download/cyphernetes-linux-amd64
 chmod +x cyphernetes-linux-amd64
 sudo mv cyphernetes-linux-amd64 /usr/local/bin/cyphernetes
-
-# For ARM64
-curl -LO https://github.com/avitaltamir/cyphernetes/releases/latest/download/cyphernetes-linux-arm64
-chmod +x cyphernetes-linux-arm64
-sudo mv cyphernetes-linux-arm64 /usr/local/bin/cyphernetes
 ```
 
-<h3>macOS</h3>
-```bash
-# For AMD64
-curl -LO https://github.com/avitaltamir/cyphernetes/releases/latest/download/cyphernetes-darwin-amd64
-chmod +x cyphernetes-darwin-amd64
-sudo mv cyphernetes-darwin-amd64 /usr/local/bin/cyphernetes
-
-# For ARM64 (Apple Silicon)
-curl -LO https://github.com/avitaltamir/cyphernetes/releases/latest/download/cyphernetes-darwin-arm64
-chmod +x cyphernetes-darwin-arm64
-sudo mv cyphernetes-darwin-arm64 /usr/local/bin/cyphernetes
-```
-
-<h3>Windows</h3>
-Download the latest Windows binary from our [releases page](https://github.com/avitaltamir/cyphernetes/releases/latest).
+On Windows, rename the download to `cyphernetes.exe` and move it to a directory on your `PATH`.
 
 </TabItem>
-<TabItem value="source" label="Build from Source">
+<TabItem value="source" label="Build from source">
 
-To build Cyphernetes from source, you'll need:
-
-- Go (Latest)
-- Make
-- NodeJS (Latest)
-- pnpm (9+)
+The repository includes the compiled web client. To build the CLI with Go 1.24 or later, run
 
 ```bash
-# Clone the repository
 git clone https://github.com/avitaltamir/cyphernetes.git
-
-# Navigate to the project directory
 cd cyphernetes
-
-# Build the project
-make
-
-# The binary will be available in the dist/ directory
-sudo mv dist/cyphernetes /usr/local/bin/cyphernetes
+go build -o cyphernetes ./cmd/cyphernetes
+./cyphernetes --version
 ```
+
+Use the full path to the binary in your MCP configuration.
 
 </TabItem>
 </Tabs>
 
-## Verifying the Installation
-
-After installation, verify that Cyphernetes is working correctly:
+## Verifying the installation
 
 ```bash
 cyphernetes --version
@@ -96,20 +66,10 @@ cyphernetes --version
 
 ## Running Cyphernetes
 
-There are multiple ways to run Cyphernetes:
+Save [shop.yaml](/playground/shop.yaml) and run a query without connecting to Kubernetes.
 
-1. **Web Interface**
-   ```bash
-   cyphernetes web
-   ```
-   Then visit `http://localhost:8080` in your browser.
+```bash
+cyphernetes query -f shop.yaml 'MATCH (s:Service) WHERE NOT (s)->(:Pod) RETURN s.spec.selector'
+```
 
-2. **Interactive Shell**
-   ```bash
-   cyphernetes shell
-   ```
-
-3. **Single Query**
-   ```bash
-   cyphernetes query "MATCH (p:Pod) RETURN p"
-   ``` 
+The result shows the `checkout` Service with a misspelled selector. Open the same file with `cyphernetes web -f shop.yaml` or [connect your agent](./mcp.md). To use the current Kubernetes context, omit `-f` or start [the shell](./cli.md#shell).
