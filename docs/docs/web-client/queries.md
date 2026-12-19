@@ -36,7 +36,9 @@ The server listens on `127.0.0.1`. It tries port 8080 and the next nine ports if
 
 ### Namespace and permissions
 
-Click the namespace beside the context, then type to filter the list. Choose a namespace or **All namespaces** and run the query again. Changing namespace stops a watch and leaves the previous results on screen until you run again.
+Click the namespace beside the context, then type to filter the list. Choose a namespace or **All namespaces**. This sets the default and stops any watch. The previous results stay on screen until you run again.
+
+An explicit `namespace` in a query overrides the picker. Generated trace and expansion queries can contain one. Check the text before running it, or click **Trace ingress/shop** to rebuild the trace for the selected namespace.
 
 <img src="/img/web/namespace.png" width="552" alt="Namespace menu with the production namespace selected and All namespaces available" loading="lazy" />
 
