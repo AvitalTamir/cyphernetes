@@ -74,6 +74,29 @@ The kubectl agent got a multi-kind list and grouping example. The MCP agent got 
 
 Both found `svc-762271`, and exactly three neighbors of `front-door` — `Pod/pod-188362`, `Deployment/workload-398719` and `Ingress/route-921099`. Compare with `missing.service` and the `control` fields in `answers.json`. MCP used 46 request and 53 response tokens. Kubectl used 200 and 33.
 
+### Isolated commands
+
+With the 1,000-store fixture running, use the following commands from the repository root. Each pair asks one question. These are hand-written comparisons, separate from the two agents above. Both tools returned the expected selector, empty Service and three direct neighbors.
+
+```bash
+measure_shop_query() {
+  uv run --with tiktoken python examples/benchmark/call.py "$trial" "$@"
+}
+
+measure_shop_query kubectl svc front-door -o 'jsonpath={.spec.selector}'
+measure_shop_query query 'MATCH (s:Service {name:"front-door"}) RETURN s.spec.selector AS selector'
+
+measure_shop_query kubectl svc,po -o json --jq '.items|map(select(.kind=="Pod").metadata.labels) as $p|.[]|select(.kind=="Service")|.spec.selector as $s|select(all($p[];.+$s!=.))|.metadata.name'
+measure_shop_query query 'MATCH (s:Service) WHERE NOT (s)->(:Pod) RETURN s.metadata.name AS name'
+
+measure_shop_query kubectl svc,po,deploy,ing -o json --jq '.items|(.[]|select(.kind=="Service" and .metadata.name=="front-door").spec.selector) as $s|[.[]|select(if .kind=="Ingress" then any((.spec.defaultBackend,.spec.rules[]?.http.paths[]?.backend);.service.name=="front-door") elif .kind=="Deployment" or .kind=="Pod" then (.spec.template//.).metadata.labels|.+$s==. else false end)|[.kind,.metadata.name]]'
+measure_shop_query query 'MATCH (s:Service {name:"front-door"})->(x) RETURN x.kind, x.metadata.name AS name'
+
+tail -n 6 "$trial/calls.jsonl" | jq -r '[.tool,.input,.tokens,(.input+.tokens),.reads] | @tsv'
+```
+
+For the selector, kubectl used 26 tokens and MCP used 41. For the missing and connected resources, kubectl used 66 and 141, MCP used 33 and 64. Each pair made the same number of resource reads (one, two and four respectively). The kindless query also fetched the OpenAPI index and three schema documents.
+
 ## Replaying the four-question trials in batches
 
 Run `uv run --with tiktoken python examples/benchmark/call.py "$trial" replay-batch 30` on the 30-store fixture. Repeat with the other two sizes. This groups the first four MCP queries from each transcript into a single `query_batch` and keeps the three follow-up calls on the smallest fixture, including the failed filter. We compared the parsed batch entries with the individual results in order and checked each follow-up response.

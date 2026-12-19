@@ -101,9 +101,21 @@ A batch runs up to eight reads in order. Identical Kubernetes list requests shar
 
 ## Agent comparison
 
-### Find missing and connected resources
+### Which questions take fewer tokens?
 
-Two agents queried the same 8,000-object fixture. Each got examples of its tool’s syntax and two questions.
+We ran these questions separately on 8,000 objects using hand-written commands. Each command took one tool call. The counts include the request and response.
+
+| Question | Cyphernetes MCP | kubectl (jq for joins) |
+| --- | ---: | ---: |
+| What is the selector of `front-door`? | 41 | **26** |
+| Which Services select no Pods? | **33** | 66 |
+| What connects directly to `front-door`? | **64** | 141 |
+
+A known field is a good fit for `kubectl get svc front-door -n shop -o jsonpath='{.spec.selector}'`. The other questions require comparing objects. Cyphernetes expresses those comparisons with `WHERE NOT` and a [kindless node](./language.md#kindless-nodes).
+
+### Can an agent answer both graph questions in one call?
+
+Two agents queried the same fixture. Each got examples of its tool’s syntax and two questions.
 
 1. Which Services select no Pods?
 2. Which Ingresses, Pods and Deployments connect directly to Service `front-door`?
@@ -117,7 +129,7 @@ Two agents queried the same 8,000-object fixture. Each got examples of its tool�
 
 The difference came from writing the joins. The `jq` filter had to compare selectors against both Pod labels and Deployment templates, then check Ingress backends. Its output was shorter.
 
-One tool call can make several API requests. On replay, MCP made five resource reads and nine discovery requests, including four for OpenAPI. Kubectl made four resource reads and five discovery requests. For a known field, a direct command like `kubectl get service front-door -n shop -o jsonpath='{.spec.selector}'` is often enough.
+One tool call can make several API requests. On replay, MCP made five resource reads and nine discovery requests, including four for OpenAPI. Kubectl made four resource reads and five discovery requests.
 
 ### Investigate four routing questions
 
