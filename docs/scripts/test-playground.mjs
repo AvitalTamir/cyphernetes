@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { challenges } from "../src/playground.mjs";
+import { challenges, challengeForHash } from "../src/playground.mjs";
 
 // Run the shipped worker against the local playground assets, including the Go engine.
 const require = createRequire(new URL("../static/playground/worker.js", import.meta.url));
@@ -22,6 +22,11 @@ function run(query, yaml = sample) {
 }
 
 const [checkout, settings, preview] = challenges.map(c => c.query);
+assert.equal(challengeForHash("#checkout").query, checkout);
+assert.equal(challengeForHash("#settings").query, settings);
+assert.equal(challengeForHash("#preview").query, preview);
+assert.equal(challengeForHash("").query, checkout);
+assert.equal(challengeForHash("#unknown").query, checkout);
 assert.equal(run(checkout).Data.s[0].name, "checkout");
 assert.deepEqual(run(checkout, sample.replace("checkuot", "checkout")).Graph.Nodes, []);
 assert.deepEqual(run(settings).Data.d.map(d => d.name).sort(), ["catalog", "checkout"]);

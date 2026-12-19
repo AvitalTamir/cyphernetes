@@ -2,13 +2,31 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/avitaltamir/cyphernetes.svg)](https://pkg.go.dev/github.com/avitaltamir/cyphernetes)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/cyphernetes-operator)](https://artifacthub.io/packages/search?repo=cyphernetes-operator)
-<br /><br /><br /><br />
-![logo_sticker_style_small](https://github.com/user-attachments/assets/3c04d2b0-b2de-4997-bb93-dd9295e4de1d)
-<br /><br /><br /><br />
-<img width="1440" alt="Cyphernetes Web UI" src="https://github.com/user-attachments/assets/ccbfc41f-ba52-4a65-8f88-f8991c74b90c" />
-<br /><br /><br /><br />
 
 # Cyphernetes
+
+Cyphernetes is a graph query language for Kubernetes. Use it from your terminal, browser or an AI agent to follow the selectors and references that connect resources. Query a live cluster, a snapshot or rendered manifests.
+
+[Open the playground](https://cyphernet.es/playground) · [Connect an agent](docs/docs/mcp.md) · [Install](docs/docs/installation.md) · [v1 roadmap](docs/docs/roadmap.md)
+
+## Ask an agent to trace a route
+
+> Which Ingress can route traffic to the preview Deployment? Show the evidence for each hop.
+
+An agent can use the [read-only MCP server](docs/docs/mcp.md) to answer from [ten sample objects](docs/static/playground/shop.yaml). The Ingress names the `catalog` Service. Its selector matches Pod templates for **both** stable and preview.
+
+![The explain_relationship tool follows store to catalog and catalog-preview, then shows the selector and backend fields](docs/static/img/preview.gif)
+
+[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears. See the [agent trial with kubectl](docs/docs/mcp.md#small-agent-comparison) for the tradeoffs.
+
+The examples here target the v1 changes in this checkout. To try them before the release, build from the repository root.
+
+```bash
+go build -o ./cyphernetes ./cmd/cyphernetes
+./cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
+```
+
+## Investigate a broken route
 
 Why is checkout down? Start at the Ingress and follow each backend to its Service, EndpointSlices and Pods.
 
@@ -38,9 +56,7 @@ cyphernetes query -A '
 
 A Service without a selector can appear here by design. Both queries only read resources. Use `--dry-run` to preview writes.
 
-📚 **Documentation**
-
-See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
+See the [CLI reference](docs/docs/cli.md) and [query language](docs/docs/language.md).
 
 ## Open a trace and save a runbook
 
@@ -49,6 +65,8 @@ cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
 Open the printed URL, select the checkout Service and expand its Pods. Search trace findings or switch to the raw YAML and JSON. The web client includes Light, Dark, Forest, Desert, Ocean and Autumn themes. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](docs/docs/cli.md#web)
+
+![A trace in the Ocean theme showing the missing Service and the failed checkout readiness probe](docs/static/img/investigation.svg)
 
 ## Keep an eye on missing backends
 
@@ -94,19 +112,11 @@ The last command fails because the Ingress gained a path to the preview Deployme
 
 Start a read-only server over stdio with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The client can inspect schemas, validate queries and explain which fields connect two resources. Add `--base ./before` in file mode to compare graphs. See [MCP setup, limits and a measured kubectl comparison](docs/docs/mcp.md).
 
-## How?
+## Other ways to use Cyphernetes
 
-Cyphernetes is a [Cypher](https://neo4j.com/developer/cypher/)-inspired query language for Kubernetes.
-A mixture of ASCII-art, SQL and JSONPath, it lets the user express Kubernetes graph operations in a fun and creative way.
-Cyphernetes works out-of-the-box with your CRDs, supports multi-cluster queries, and more.
-
-There are multiple ways to run Cyphernetes queries:
-1. Using the web client by running `cyphernetes web` from your terminal, then visiting the printed local URL
-2. Using the interactive shell by running `cyphernetes shell` in your terminal
-3. Running a single query from the command line by running `cyphernetes query "your query"` - great for scripting and CI/CD pipelines
-4. Using the `kubectl cypher` plugin (install using Krew or download from latest release)
-5. Creating a [Cyphernetes DynamicOperator](https://github.com/avitaltamir/cyphernetes/blob/main/operator/test/e2e/samples/dynamicoperator-ingressactivator.yaml) using the cyphernetes-operator to define powerful Kubernetes workflows on-the-fly
-6. Using the Cyphernetes API in your own Go programs.
+- Use `cyphernetes shell` for interactive [queries and macros](docs/docs/cli.md).
+- Run `cyphernetes query` or the `kubectl cypher` plugin in scripts.
+- Build controllers with the [operator](docs/docs/operator.md) or embed the engine in [Go](docs/docs/integration.md).
 
 ### Examples
 ```graphql

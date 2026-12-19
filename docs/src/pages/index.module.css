@@ -1,693 +1,145 @@
-/**
- * Cyphernetes Homepage Styles
- * Bold, dramatic marketing design with Space Grotesk
- */
-
-/* ==========================================
-   FLOATING ORBS ANIMATION
-   ========================================== */
-
-.floatingOrbs {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 1;
+.home {
+  --muted: var(--ifm-font-color-secondary);
+  --accent: var(--ifm-color-primary);
+  --paper: var(--ifm-background-surface-color);
+  --wash: #f3f7ff;
+  --width: min(1260px, 89vw);
 }
-
-/* ==========================================
-   HERO SECTION - BOLD & DRAMATIC
-   ========================================== */
-
-.heroBanner {
-  padding: 0;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-  background: #030305;
-  min-height: 100vh;
-  display: flex;
+:global([data-theme="dark"]) .home { --wash: #0e2139; }
+.split, .client {
+  width: var(--width);
+  margin: auto;
+  padding-block: clamp(64px, 7vw, 108px);
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
   align-items: center;
-  justify-content: center;
+  gap: 6%;
 }
-
-/* Dramatic gradient mesh */
-.heroBanner::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(139, 92, 246, 0.3) 0%, transparent 50%),
-    radial-gradient(ellipse 60% 40% at 80% 60%, rgba(236, 72, 153, 0.15) 0%, transparent 50%),
-    radial-gradient(ellipse 50% 30% at 20% 80%, rgba(99, 102, 241, 0.15) 0%, transparent 50%),
-    radial-gradient(ellipse 40% 40% at 10% 30%, rgba(212, 175, 55, 0.08) 0%, transparent 50%);
-  pointer-events: none;
-  z-index: 1;
+.home h1, .home h2 { color: var(--ifm-heading-color); text-wrap: balance; }
+.home h1 {
+  margin: 0 0 25px;
+  font-size: clamp(3rem, 4.65vw, 4.3rem);
+  font-weight: 650;
+  letter-spacing: -.061em;
+  line-height: 1.025;
 }
-
-/* Animated gradient line at top */
-.heroBanner::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg,
-    transparent 0%,
-    #8b5cf6 20%,
-    #ec4899 40%,
-    #d4af37 60%,
-    #8b5cf6 80%,
-    transparent 100%);
-  background-size: 200% 100%;
-  animation: gradientShift 8s ease infinite;
-  z-index: 10;
+.home h2 {
+  margin: 0 0 19px;
+  font-size: clamp(2.1rem, 3.05vw, 2.95rem);
+  letter-spacing: -.047em;
+  line-height: 1.1;
+  font-weight: 620;
 }
-
-@keyframes gradientShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-.heroBanner .container {
-  position: relative;
-  z-index: 2;
-  padding: 10rem 2rem 6rem;
-}
-
-/* MASSIVE hero title */
-.heroTitle {
-  font-size: clamp(3.5rem, 10vw, 7rem);
-  font-weight: 700;
+.home p {
+  max-width: 50ch;
   margin-bottom: 1.5rem;
-  padding: 1em 0 0.1em;
-  letter-spacing: -0.04em;
-  line-height: 0.95;
-  background: linear-gradient(
-    135deg,
-    #ffffff 0%,
-    #ffffff 40%,
-    #c4b5fd 60%,
-    #f9a8d4 80%,
-    #fcd34d 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  filter: drop-shadow(0 0 60px rgba(139, 92, 246, 0.3));
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 1.1rem;
 }
-
-.heroSubtitle {
-  font-size: clamp(1.125rem, 2.5vw, 1.5rem);
-  opacity: 0.85;
-  max-width: 700px;
-  margin: 0 auto 4rem;
-  line-height: 1.6;
-  font-weight: 400;
-  color: #94a3b8;
+.home code {
+  background: var(--wash);
+  font-size: .88em;
+  padding: .04em .2em;
+  border: 0;
+  color: var(--ifm-font-color-base);
 }
-
-.buttons {
-  display: flex;
+.hero, .practice { background: var(--wash); }
+.hero .split { grid-template-columns: minmax(0, 47fr) minmax(0, 53fr); gap: 2%; padding-block: clamp(42px, 4.9vw, 80px); }
+.hero p { font-size: clamp(1.1rem, 1.44vw, 1.28rem); max-width: 45ch; line-height: 1.56; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.primary, .secondary {
+  padding: .83rem 1.28rem;
+  display: inline-flex;
+  gap: 10px;
   align-items: center;
   justify-content: center;
-  gap: 1.5rem;
-  margin-bottom: 5rem;
-}
-
-.button {
-  padding: 1.125rem 2.5rem;
-  font-size: 1.0625rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  line-height: 1.35;
+  font-size: 1rem;
   font-weight: 600;
-  border-radius: 14px;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  letter-spacing: -0.01em;
-  border: none;
-  position: relative;
-  overflow: hidden;
+}
+.primary { background: var(--accent); color: var(--paper); }
+.secondary { background: var(--paper); color: var(--ifm-heading-color); border-color: var(--rule); }
+.primary:hover { color: var(--paper); filter: brightness(1.09); text-decoration: none; }
+.secondary:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+.home img { width: 100%; height: auto; display: block; }
+:global([data-theme="dark"]) .route { background: #f3f7ff; border-radius: 18px; }
+.demo { background: var(--paper); }
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 0 0 26px;
+  border-bottom: 1px solid var(--rule);
+}
+.switcher button, .recording button {
+  appearance: none;
+  font: 600 .94rem/1.5 var(--ifm-font-family-base);
+  background: transparent;
+  border: 0;
   cursor: pointer;
 }
-
-/* Bold primary button with glow */
-.buttonPrimary {
-  background: linear-gradient(135deg, #8b5cf6 0%, #a855f7 50%, #ec4899 100%);
-  color: #ffffff;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.1) inset,
-    0 4px 30px rgba(139, 92, 246, 0.4),
-    0 0 60px rgba(139, 92, 246, 0.2);
-}
-
-.buttonPrimary:hover {
-  transform: translateY(-4px) scale(1.02);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.15) inset,
-    0 8px 40px rgba(139, 92, 246, 0.5),
-    0 0 80px rgba(139, 92, 246, 0.3);
-  text-decoration: none;
-  color: #ffffff;
-}
-
-/* Shimmer effect on primary button */
-.buttonPrimary::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
-  transition: left 0.6s ease;
-}
-
-.buttonPrimary:hover::after {
-  left: 100%;
-}
-
-/* Glass secondary button */
-.buttonSecondary {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e2e8f0;
-  backdrop-filter: blur(10px);
-}
-
-.buttonSecondary:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-4px);
-  text-decoration: none;
-  color: #ffffff;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-}
-
-/* ==========================================
-   HERO IMAGE
-   ========================================== */
-
-.heroImage {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: 0 auto;
-  padding: 1rem;
-  position: relative;
-  z-index: 2;
-}
-
-.heroImage img {
-  border-radius: 20px;
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.05),
-    0 25px 80px rgba(0, 0, 0, 0.5),
-    0 0 100px rgba(139, 92, 246, 0.15);
-  transition: transform 0.5s ease, box-shadow 0.5s ease;
-  position: relative;
-  z-index: 2;
-}
-
-.heroImage img:hover {
-  transform: scale(1.02) translateY(-8px);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 35px 100px rgba(0, 0, 0, 0.6),
-    0 0 120px rgba(139, 92, 246, 0.25);
-}
-
-/* ==========================================
-   QUERY EXAMPLE
-   ========================================== */
-
-.queryExample {
-  padding: 6rem 0;
-  background: var(--ifm-background-color);
-  position: relative;
-  z-index: 1;
-}
-
-/* Bold section divider */
-.queryExample::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 300px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #8b5cf6, #ec4899, transparent);
-}
-
-.queryExample .row {
-  margin: 0 -1.5rem;
-}
-
-.queryExample .col {
-  padding: 0 1.5rem;
-}
-
-.codeBlock {
-  border-radius: 20px;
+.switcher button { color: var(--muted); padding: 0 0 9px; border-bottom: 3px solid transparent; }
+.switcher button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+.switcher button:hover { color: var(--accent); }
+.recording {
   overflow: hidden;
-  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.3);
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid var(--luxury-glass-border, rgba(255, 255, 255, 0.06));
-  background: var(--code-block-bg, #0f0f1a);
-}
-
-.codeBlock > div {
-  margin: 0 !important;
-}
-
-.codeBlock pre {
-  margin: 0 !important;
-}
-
-.codeBlock:hover {
-  transform: translateY(-8px) scale(1.01);
-  box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4);
-  border-color: rgba(139, 92, 246, 0.2);
-}
-
-/* ==========================================
-   FEATURES SECTION
-   ========================================== */
-
-.features {
-  padding: 12rem 0;
-  background: linear-gradient(180deg, var(--ifm-background-color) 0%, #0d0d15 100%);
-  position: relative;
-}
-
-:global([data-theme='light']) .features {
-  background: linear-gradient(180deg, #fafafa 0%, #f1f5f9 100%);
-}
-
-.sectionTitle {
-  font-size: clamp(2.5rem, 5vw, 4rem);
-  font-weight: 700;
-  text-align: center;
-  margin-bottom: 6rem;
-  letter-spacing: -0.03em;
-  background: linear-gradient(135deg, #ffffff 0%, #a78bfa 50%, #f472b6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-:global([data-theme='light']) .sectionTitle {
-  background: linear-gradient(135deg, #1e1b4b 0%, #7c3aed 50%, #db2777 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 2.5rem;
-  margin: 0 auto;
-  max-width: var(--ifm-container-width);
-  padding: 0 var(--ifm-spacing-horizontal);
-}
-
-/* Bold Glass Morphism Feature Cards */
-.featureCard {
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: 28px;
-  padding: 3.5rem;
-  height: 100%;
-  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  position: relative;
-  overflow: hidden;
-}
-
-/* Animated gradient border on hover */
-.featureCard::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 28px;
-  padding: 1px;
-  background: linear-gradient(135deg, transparent 0%, rgba(139, 92, 246, 0.3) 50%, transparent 100%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.5s;
-}
-
-.featureCard:hover {
-  transform: translateY(-12px);
-  box-shadow:
-    0 30px 80px rgba(139, 92, 246, 0.15),
-    0 0 60px rgba(139, 92, 246, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.featureCard:hover::before {
-  opacity: 1;
-}
-
-:global([data-theme='light']) .featureCard {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
-}
-
-:global([data-theme='light']) .featureCard:hover {
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 12px 40px rgba(124, 58, 237, 0.12);
-}
-
-/* Bold emoji container */
-.emoji {
-  font-size: 2.25rem;
-  margin-bottom: 2rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(236, 72, 153, 0.15) 100%);
-  border-radius: 20px;
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  box-shadow: 0 8px 32px rgba(139, 92, 246, 0.15);
-}
-
-:global([data-theme='light']) .emoji {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.15) 0%, rgba(219, 39, 119, 0.1) 100%);
-  border: 1px solid rgba(124, 58, 237, 0.2);
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.1);
-}
-
-.featureTitle {
-  font-size: 1.625rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: #ffffff;
-  letter-spacing: -0.02em;
-}
-
-:global([data-theme='light']) .featureTitle {
-  color: #1e1b4b;
-}
-
-.featureDescription {
-  font-size: 1.0625rem;
-  line-height: 1.75;
-  color: #94a3b8;
   margin: 0;
+  background: #102540;
+  color: #cfddf4;
+  border-radius: 12px;
+  box-shadow: 0 14px 38px -15px #0c325749;
 }
-
-:global([data-theme='light']) .featureDescription {
-  color: #4b5563;
-}
-
-/* ==========================================
-   ECOSYSTEM SECTION
-   ========================================== */
-
-.section {
-  padding: 12rem 0;
-  position: relative;
-}
-
-.sectionAlt {
-  background: linear-gradient(180deg, #0d0d15 0%, var(--ifm-background-color) 50%, #0d0d15 100%);
-}
-
-:global([data-theme='light']) .sectionAlt {
-  background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 50%, #f1f5f9 100%);
-}
-
-.sectionInner {
-  margin: 0 auto;
-  max-width: var(--ifm-container-width);
-  padding: 0 var(--ifm-spacing-horizontal);
-  width: 100%;
-}
-
-.ecosystemGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 2.5rem;
-  margin: 0 auto;
-  max-width: var(--ifm-container-width);
-  padding: 0 var(--ifm-spacing-horizontal);
-}
-
-/* Bold Glass Morphism Ecosystem Cards */
-.ecosystemCard {
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: 28px;
-  padding: 3.5rem 2.5rem;
-  text-align: center;
-  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+.recording figcaption {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  position: relative;
-  overflow: hidden;
+  border-bottom: 1px solid #2a4260;
+  padding: 12px 4%;
+  font-size: .9rem;
 }
-
-/* Golden accent line at top - bolder */
-.ecosystemCard::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 80px;
-  height: 4px;
-  background: linear-gradient(90deg, transparent, #d4af37, #fbbf24, #d4af37, transparent);
-  border-radius: 4px;
-  opacity: 0;
-  transition: all 0.5s;
+.recording button {
+  padding: 4px 10px;
+  font-size: .8rem;
+  color: white;
+  border: 1px solid #526988;
+  border-radius: 5px;
 }
+.recording button:hover { background: #253e5f; }
+.textLink { display: inline-block; font-weight: 600; border-bottom: 1px solid currentColor; }
+.textLink:hover { text-decoration: none; }
+.client { border-top: 1px solid var(--rule); }
+.clientHeading { text-align: center; margin-bottom: 44px; }
+.clientHeading p { max-width: 64ch; margin-inline: auto; margin-bottom: 16px; }
+.client img { max-width: 1120px; margin-inline: auto; box-shadow: 0 20px 44px -15px #09233c45; border-radius: 12px; }
+.practice nav { display: grid; }
+.practice nav a { display: grid; padding-block: 20px; gap: 6px; border-bottom: 1px solid var(--rule); }
+.practice nav a:first-child { border-top: 1px solid var(--rule); }
+.practice nav a:hover { text-decoration: none; }
+.practice nav strong { font-size: 1.2rem; font-weight: 600; color: var(--ifm-heading-color); }
+.practice nav span { color: var(--muted); }
+.practice nav a:hover strong { color: var(--accent); }
 
-.ecosystemCard:hover {
-  transform: translateY(-12px);
-  box-shadow:
-    0 30px 80px rgba(212, 175, 55, 0.12),
-    0 0 60px rgba(212, 175, 55, 0.08);
-  border-color: rgba(212, 175, 55, 0.15);
+@media (max-width: 950px) {
+  .split, .hero .split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .home { --width: min(90vw, 670px); }
+  .home h1 { font-size: clamp(2.7rem, 7.6vw, 4rem); max-width: 17ch; }
+  .home p { max-width: 58ch; font-size: 1.05rem; }
+  .hero .split { padding-bottom: 28px; }
+  .split, .client { padding-block: 48px; }
 }
-
-.ecosystemCard:hover::before {
-  opacity: 1;
-  width: 120px;
+@media (max-width: 510px) {
+  .home h1 { margin-bottom: 17px; font-size: 11vw; }
+  .actions { gap: 8px; margin-top: 20px; }
+  .primary, .secondary { padding: .75rem .7rem; flex: 1; font-size: .94rem; }
+  .secondary svg { display: none; }
+  .recording figcaption, .recording button { font-size: .76rem; }
+  .recording { overflow-x: auto; }
+  .recording img { width: 545px; max-width: none; }
+  .recording figcaption { position: sticky; left: 0; }
+  .clientHeading { text-align: left; margin-bottom: 28px; }
 }
-
-:global([data-theme='light']) .ecosystemCard {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
-}
-
-:global([data-theme='light']) .ecosystemCard:hover {
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 12px 40px rgba(212, 175, 55, 0.15);
-}
-
-.ecosystemIcon {
-  font-size: 2rem;
-  margin-bottom: 2rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 72px;
-  height: 72px;
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.15) 0%, rgba(251, 191, 36, 0.1) 100%);
-  border-radius: 20px;
-  border: 1px solid rgba(212, 175, 55, 0.25);
-  box-shadow: 0 8px 32px rgba(212, 175, 55, 0.1);
-  color: #fbbf24;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-weight: 600;
-  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.ecosystemCard:hover .ecosystemIcon {
-  transform: scale(1.1);
-  box-shadow: 0 12px 40px rgba(212, 175, 55, 0.2);
-}
-
-:global([data-theme='light']) .ecosystemIcon {
-  background: linear-gradient(135deg, rgba(180, 140, 20, 0.12) 0%, rgba(212, 175, 55, 0.08) 100%);
-  border: 1px solid rgba(180, 140, 20, 0.2);
-  color: #a16207;
-  box-shadow: 0 4px 16px rgba(180, 140, 20, 0.1);
-}
-
-.ecosystemCard h3 {
-  font-size: 1.625rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: #ffffff;
-  letter-spacing: -0.02em;
-}
-
-:global([data-theme='light']) .ecosystemCard h3 {
-  color: #1e1b4b;
-}
-
-.ecosystemCard p {
-  font-size: 1.0625rem;
-  line-height: 1.75;
-  color: #94a3b8;
-  margin: 0;
-}
-
-:global([data-theme='light']) .ecosystemCard p {
-  color: #4b5563;
-}
-
-/* ==========================================
-   RESPONSIVE STYLES
-   ========================================== */
-
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    min-height: auto;
-  }
-
-  .heroBanner .container {
-    padding: 8rem 1.5rem 4rem;
-  }
-
-  .heroTitle {
-    font-size: clamp(2.5rem, 12vw, 4rem);
-  }
-
-  .heroSubtitle {
-    font-size: 1.125rem;
-    margin-bottom: 3rem;
-  }
-
-  .sectionTitle {
-    font-size: clamp(2rem, 8vw, 3rem);
-    margin-bottom: 4rem;
-  }
-
-  .features,
-  .section,
-  .queryExample {
-    padding: 8rem 0;
-  }
-
-  .queryExample :global(.row) {
-    flex-direction: column;
-    margin: 0;
-  }
-
-  .queryExample :global(.col) {
-    margin-bottom: 4rem;
-    padding: 0;
-  }
-
-  .queryExample :global(.col):last-child {
-    margin-bottom: 0;
-  }
-
-  .buttons {
-    flex-direction: column;
-    gap: 1rem;
-    margin-bottom: 4rem;
-  }
-
-  .button {
-    width: 100%;
-    max-width: 300px;
-  }
-
-  .featureCard,
-  .ecosystemCard {
-    padding: 2.5rem 2rem;
-    border-radius: 24px;
-  }
-
-  .grid,
-  .ecosystemGrid {
-    gap: 1.5rem;
-    grid-template-columns: 1fr;
-  }
-
-  .emoji {
-    width: 64px;
-    height: 64px;
-    font-size: 2rem;
-  }
-
-  .ecosystemImage {
-    width: 140px;
-    height: 140px;
-  }
-}
-
-/* ==========================================
-   ANIMATIONS
-   ========================================== */
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(40px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-
-.heroBanner .container {
-  animation: fadeInUp 1s ease-out;
-}
-
-.heroImage img {
-  animation: float 6s ease-in-out infinite;
-}
-
-.features,
-.queryExample,
-.section {
-  animation: fadeInUp 0.8s ease-out;
-}
-
-/* Staggered card animations */
-.featureCard:nth-child(1) { animation-delay: 0.1s; }
-.featureCard:nth-child(2) { animation-delay: 0.2s; }
-.featureCard:nth-child(3) { animation-delay: 0.3s; }
-
-.ecosystemCard:nth-child(1) { animation-delay: 0.1s; }
-.ecosystemCard:nth-child(2) { animation-delay: 0.2s; }
-.ecosystemCard:nth-child(3) { animation-delay: 0.3s; }

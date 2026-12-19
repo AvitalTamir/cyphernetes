@@ -4,9 +4,9 @@ sidebar_position: 2
 
 # Installation
 
+The [playground](/playground) runs in your browser without installing anything. To use the MCP server, CLI or local web client, install the binary.
 
-
-Cyphernetes can be installed in multiple ways depending on your operating system and preferences.
+The v1 examples in this branch require a build from the same checkout until v1 is released. From the repository root, run `go build -o ./cyphernetes ./cmd/cyphernetes` and use the absolute path to that binary in your MCP configuration. The release channels below install the latest published version.
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
@@ -96,13 +96,13 @@ cyphernetes --version
 
 ## Running Cyphernetes
 
-There are multiple ways to run Cyphernetes:
+Start with [read-only MCP setup](./mcp.md) for an agent, or use one of these commands for a cluster you can access.
 
 1. **Web Interface**
    ```bash
    cyphernetes web
    ```
-   Then visit `http://localhost:8080` in your browser.
+   Then open the printed local URL.
 
 2. **Interactive Shell**
    ```bash

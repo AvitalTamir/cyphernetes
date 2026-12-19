@@ -1,706 +1,88 @@
-/**
- * Cyphernetes Luxury Theme
- * Bold, modern design with Space Grotesk typography
- */
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/plex-sans.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/plex-mono.woff2") format("woff2");
+  font-display: swap;
+}
 
-/* Import Space Grotesk - MUST be first */
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
-
-/* Force font override at highest specificity */
-:root,
-:root:root,
 html:root {
-  --ifm-font-family-base: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-}
-
-/* Override Infima variables - use html selector for higher specificity */
-html:root {
-  /* Primary color scale - Royal Violet */
-  --ifm-color-primary: #7c3aed;
-  --ifm-color-primary-dark: #6d28d9;
-  --ifm-color-primary-darker: #5b21b6;
-  --ifm-color-primary-darkest: #4c1d95;
-  --ifm-color-primary-light: #8b5cf6;
-  --ifm-color-primary-lighter: #a78bfa;
-  --ifm-color-primary-lightest: #c4b5fd;
-
-  /* Typography - Space Grotesk everywhere */
-  --ifm-font-family-base: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --ifm-heading-font-family: 'Space Grotesk', system-ui, sans-serif;
-  --ifm-font-family-monospace: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, monospace;
-  --ifm-code-font-size: 0.875rem;
-
-  /* Layout */
-  --ifm-navbar-height: 4.5rem;
-  --ifm-navbar-padding-vertical: 0.875rem;
-  --ifm-navbar-background-color: rgba(250, 250, 250, 0.85);
-
-  /* Code blocks */
-  --docusaurus-highlighted-code-line-bg: rgba(124, 58, 237, 0.1);
-  --ifm-code-background: #f3f4f6;
-  --code-block-bg: #0f0f1a;
-  --code-block-color: #e2e8f0;
-
-  /* Luxury design tokens */
-  --luxury-border-radius: 16px;
-  --luxury-border-radius-lg: 24px;
-  --luxury-shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.06);
-  --luxury-shadow-elevated: 0 12px 48px rgba(0, 0, 0, 0.12);
-  --luxury-glass-bg: rgba(255, 255, 255, 0.6);
-  --luxury-glass-border: rgba(0, 0, 0, 0.08);
-  --luxury-gold: #d4af37;
-  --luxury-gold-light: #f0d78c;
-}
-
-/* Dark mode - the primary experience */
-html[data-theme='dark'] {
-  /* Primary color scale - Lighter violet for dark mode */
-  --ifm-color-primary: #a78bfa;
-  --ifm-color-primary-dark: #8b5cf6;
-  --ifm-color-primary-darker: #7c3aed;
-  --ifm-color-primary-darkest: #6d28d9;
-  --ifm-color-primary-light: #c4b5fd;
-  --ifm-color-primary-lighter: #ddd6fe;
-  --ifm-color-primary-lightest: #ede9fe;
-
-  /* Deep, rich backgrounds */
-  --ifm-background-color: #0a0a0f;
-  --ifm-navbar-background-color: rgba(10, 10, 15, 0.85);
-  --ifm-footer-background-color: #0a0a0f;
-
-  /* Highlighted code */
-  --docusaurus-highlighted-code-line-bg: rgba(139, 92, 246, 0.15);
-  --code-block-bg: #0f0f1a;
-  --code-block-color: #e2e8f0;
-  --ifm-code-background: #1e1e2e;
-
-  /* Text colors */
-  --ifm-font-color-base: #f8fafc;
-  --ifm-font-color-secondary: #94a3b8;
-
-  /* Links */
-  --ifm-link-color: var(--ifm-color-primary);
-  --ifm-link-hover-color: var(--ifm-color-primary-light);
-
-  /* Borders */
-  --ifm-toc-border-color: rgba(139, 92, 246, 0.2);
-
-  /* Admonitions - refined colors */
-  --ifm-color-info: #60a5fa;
-  --ifm-color-success: #34d399;
-  --ifm-color-warning: #fbbf24;
-  --ifm-color-danger: #f472b6;
-
-  /* Glass morphism for dark mode */
-  --luxury-glass-bg: rgba(255, 255, 255, 0.02);
-  --luxury-glass-border: rgba(255, 255, 255, 0.06);
-  --luxury-glass-hover: rgba(255, 255, 255, 0.04);
-  --luxury-shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.3);
-  --luxury-shadow-elevated: 0 12px 48px rgba(0, 0, 0, 0.5);
-}
-
-/* Light mode */
-html[data-theme='light'] {
-  --ifm-color-primary: #7c3aed;
-  --ifm-color-primary-dark: #6d28d9;
-  --ifm-color-primary-darker: #5b21b6;
-  --ifm-color-primary-darkest: #4c1d95;
-  --ifm-color-primary-light: #8b5cf6;
-  --ifm-color-primary-lighter: #a78bfa;
-  --ifm-color-primary-lightest: #c4b5fd;
-
-  --ifm-background-color: #fafafa;
-  --ifm-navbar-background-color: rgba(250, 250, 250, 0.85);
-  --ifm-footer-background-color: #fafafa;
-
-  --docusaurus-highlighted-code-line-bg: rgba(124, 58, 237, 0.1);
-  --code-block-bg: #1a1a2e;
-  --code-block-color: #e2e8f0;
-
-  --ifm-font-color-base: #1e1b4b;
-  --ifm-font-color-secondary: #4b5563;
-
-  --ifm-link-color: var(--ifm-color-primary);
+  --ifm-font-family-base: "IBM Plex Sans", sans-serif;
+  --ifm-heading-font-family: var(--ifm-font-family-base);
+  --ifm-font-family-monospace: "IBM Plex Mono", ui-monospace, monospace;
+  --ifm-heading-font-weight: 620;
+  --ifm-code-font-size: 87%;
+  --ifm-color-primary: #2453cc;
+  --ifm-color-primary-dark: #204bb8;
+  --ifm-color-primary-darker: #1c42a8;
+  --ifm-color-primary-darkest: #192f7a;
+  --ifm-color-primary-light: #3967de;
+  --ifm-color-primary-lighter: #547eef;
+  --ifm-color-primary-lightest: #7f9ffc;
+  --ifm-font-color-base: #203553;
+  --ifm-heading-color: #102543;
+  --ifm-font-color-secondary: #485f7b;
+  --ifm-background-surface-color: #fff;
+  --ifm-background-color: #fff;
+  --ifm-code-background: #eff4fc;
+  --ifm-navbar-height: 4.3rem;
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-background-color: var(--ifm-background-surface-color);
+  --ifm-navbar-link-color: var(--ifm-heading-color);
   --ifm-link-hover-color: var(--ifm-color-primary-dark);
-
-  --ifm-toc-border-color: rgba(124, 58, 237, 0.15);
-
-  --ifm-color-info: #3b82f6;
-  --ifm-color-success: #10b981;
-  --ifm-color-warning: #f59e0b;
-  --ifm-color-danger: #ec4899;
-
-  --luxury-glass-bg: rgba(255, 255, 255, 0.7);
-  --luxury-glass-border: rgba(0, 0, 0, 0.06);
-  --luxury-glass-hover: rgba(255, 255, 255, 0.9);
+  --rule: #d2dfee;
+  --ifm-toc-border-color: var(--rule);
+  --ifm-table-border-color: var(--rule);
+  --docusaurus-highlighted-code-line-bg: #295fe016;
 }
-
-/* Apply Space Grotesk globally - override Infima defaults */
-html {
-  scroll-behavior: smooth;
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+html[data-theme="dark"] {
+  --ifm-heading-color: #edf4ff;
+  --ifm-font-color-base: #dae6f6;
+  --ifm-font-color-secondary: #aec4df;
+  --ifm-background-color: #0a192c;
+  --ifm-background-surface-color: #0a192c;
+  --ifm-code-background: #162e48;
+  --ifm-color-primary: #91bcff;
+  --ifm-color-primary-dark: #76a9f6;
+  --ifm-color-primary-darker: #689cea;
+  --ifm-color-primary-darkest: #5086d9;
+  --ifm-color-primary-light: #a3c8ff;
+  --ifm-color-primary-lighter: #b5d4ff;
+  --ifm-color-primary-lightest: #c7dfff;
+  --ifm-link-hover-color: var(--ifm-color-primary-lighter);
+  --rule: #29445f;
 }
-
-html body {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
+.navbar { border-bottom: 1px solid var(--rule); }
+.navbar__inner { max-width: 1260px; width: 89vw; margin: auto; }
+.navbar__brand { font-size: 1.3rem; letter-spacing: -.045em; margin-right: 1.8rem; }
+.navbar__item { font-size: .98rem; font-weight: 500; }
+.navbar__logo { height: 2.1rem; }
+.navbar__title { font-weight: 650; color: var(--ifm-heading-color); }
+.footer--dark {
+  --ifm-footer-background-color: #102540;
+  --ifm-footer-color: #afc5de;
+  --ifm-footer-link-color: #d1dff2;
+  --ifm-footer-link-hover-color: #fff;
 }
-
-html[data-theme='dark'],
-html[data-theme='light'],
-html[data-theme='dark'] body,
-html[data-theme='light'] body {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
-}
-
-* {
-  font-family: inherit;
-}
-
-h1, h2, h3, h4, h5, h6,
-.navbar,
-.navbar__title,
-.navbar__link,
-.menu__link,
-.footer__title,
-.button,
-.hero__title,
-.hero__subtitle,
-.tabs__item,
-.pagination-nav__label,
-.breadcrumbs__link,
-.table-of-contents__link {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
-  letter-spacing: -0.02em;
-}
-
-/* Body text - use Space Grotesk everywhere for consistency */
-.markdown p,
-.markdown li,
-.theme-doc-markdown p,
-.theme-doc-markdown li {
-  font-family: 'Space Grotesk', system-ui, sans-serif !important;
-  letter-spacing: normal;
-}
-
-/* ==========================================
-   NAVBAR STYLES
-   ========================================== */
-
-.navbar {
-  border-bottom: 1px solid var(--luxury-glass-border);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  transition: all 0.3s ease;
-  font-family: var(--ifm-heading-font-family);
-}
-
-[data-theme='dark'] .navbar {
-  background: rgba(10, 10, 15, 0.8);
-  box-shadow: 0 1px 0 0 rgba(139, 92, 246, 0.1),
-              0 4px 20px rgba(0, 0, 0, 0.2);
-}
-
-[data-theme='light'] .navbar {
-  background: rgba(250, 250, 250, 0.85);
-  box-shadow: 0 1px 0 0 rgba(124, 58, 237, 0.08),
-              0 4px 20px rgba(0, 0, 0, 0.05);
-}
-
-.navbar__title {
-  font-family: var(--ifm-heading-font-family);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-/* Navbar link hover with underline animation */
-.navbar__link {
-  position: relative;
-  transition: color 0.3s ease;
-  font-weight: 500;
-}
-
-.navbar__link::after {
-  content: '';
-  position: absolute;
-  bottom: -4px;
-  left: 0;
-  width: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--ifm-color-primary), var(--ifm-color-primary-light));
-  transition: width 0.3s ease;
-  border-radius: 2px;
-}
-
-.navbar__link:hover::after,
-.navbar__link--active::after {
-  width: 100%;
-}
-
-/* GitHub icon in navbar */
-.header-github-link:hover {
-  opacity: 0.7;
-}
-
-[data-theme='dark'] .header-github-link::before {
-  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='white' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/%3E%3C/svg%3E")
-    no-repeat;
-}
-
-/* ==========================================
-   FOOTER STYLES
-   ========================================== */
-
-.footer {
-  padding: 4rem 0 2rem;
-  background-color: var(--ifm-footer-background-color);
-  border-top: 1px solid var(--luxury-glass-border);
-}
-
-[data-theme='dark'] .footer {
-  background: linear-gradient(180deg, var(--ifm-background-color) 0%, #050508 100%);
-}
-
-[data-theme='light'] .footer {
-  background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
-}
-
-[data-theme='light'] .footer__title {
-  color: #1e1b4b;
-}
-
-[data-theme='light'] .footer__link-item {
-  color: #4b5563;
-  opacity: 1;
-}
-
-[data-theme='light'] .footer__link-item:hover {
-  color: #7c3aed;
-}
-
-[data-theme='light'] .footer__copyright {
-  color: #64748b;
-  opacity: 1;
-}
-
-.footer__title {
-  font-family: var(--ifm-heading-font-family);
-  font-size: 0.8rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--ifm-font-color-secondary);
-}
-
-.footer__link-item {
-  font-weight: 400;
-  font-size: 0.9375rem;
-  opacity: 0.7;
-  transition: opacity 0.3s, color 0.3s;
-  color: var(--ifm-font-color-secondary);
-}
-
-.footer__link-item:hover {
-  opacity: 1;
-  text-decoration: none;
-  color: var(--ifm-color-primary-light);
-}
-
-.footer__copyright {
-  font-size: 0.875rem;
-  margin-top: 3rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--luxury-glass-border);
-  color: var(--ifm-font-color-secondary);
-  opacity: 0.6;
-}
-
-/* ==========================================
-   CONTENT STYLES
-   ========================================== */
-
-article {
-  max-width: 850px;
-  margin: 0 auto;
-}
-
-.markdown h1:first-child {
-  --ifm-h1-font-size: 2.5rem;
-  font-weight: 700;
-  font-family: var(--ifm-heading-font-family);
-}
-
-[data-theme='dark'] .markdown h1:first-child {
-  color: #f8fafc;
-}
-
-[data-theme='light'] .markdown h1:first-child {
-  color: #1e1b4b;
-}
-
-.markdown > h2 {
-  --ifm-h2-font-size: 1.8rem;
-  border-left: 3px solid var(--ifm-color-primary);
-  padding-left: 0.75em;
-  margin-top: 2.5rem;
-  font-family: var(--ifm-heading-font-family);
-}
-
-[data-theme='dark'] .markdown > h2 {
-  color: #e2e8f0;
-}
-
-[data-theme='light'] .markdown > h2 {
-  color: #374151;
-}
-
-.theme-doc-markdown {
-  font-size: 1rem;
-  line-height: 1.75;
-}
-
-/* ==========================================
-   CODE BLOCK STYLES
-   ========================================== */
-
-div[class^='codeBlockContainer'] {
-  box-shadow: none;
-  background-color: var(--code-block-bg);
-  border-radius: var(--luxury-border-radius);
-  overflow: hidden;
-}
-
-[data-theme='dark'] div[class^='codeBlockContainer'] {
-  background-color: #0f0f1a !important;
-}
-
-div[class^='codeBlockContent'] {
-  background-color: var(--code-block-bg);
-  color: var(--code-block-color);
-  padding: 1rem;
-}
-
-[data-theme='dark'] div[class^='codeBlockContent'] {
-  background-color: #0f0f1a !important;
-  color: #e2e8f0 !important;
-}
-
-section[class^='codeComparison'] div[class^='codeBlockContent'] {
-  min-height: 280px;
-}
-
-.prism-code {
-  background-color: var(--code-block-bg) !important;
-  color: var(--code-block-color) !important;
-  white-space: pre-wrap !important;
-  word-break: break-word;
-  padding: 1rem !important;
-}
-
-[data-theme='dark'] .prism-code {
-  background-color: #0f0f1a !important;
-  color: #e2e8f0 !important;
-}
-
-[data-theme='dark'] pre {
-  background-color: #0f0f1a !important;
-}
-
-:not(pre) > code {
-  background-color: var(--ifm-code-background);
-  border: 1px solid var(--luxury-glass-border);
-  border-radius: 6px;
-  padding: 0.125rem 0.375rem;
-}
-
-[data-theme='dark'] :not(pre) > code {
-  background-color: #1e1e2e;
-  color: #e2e8f0;
-  border-color: rgba(139, 92, 246, 0.2);
-}
-
-[data-theme='light'] :not(pre) > code {
-  background-color: #f3f4f6;
-  color: #1e1b4b;
-  border-color: rgba(0, 0, 0, 0.1);
-}
-
-.tabs-container .tabs-content .prism-code {
-  margin: 0;
-  padding: 1rem !important;
-}
-
-/* ==========================================
-   SCROLLBAR STYLES (Dark Mode)
-   ========================================== */
-
-[data-theme='dark'] ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-[data-theme='dark'] ::-webkit-scrollbar-track {
-  background: #0a0a0f;
-}
-
-[data-theme='dark'] ::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.3);
-  border-radius: 4px;
-}
-
-[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.5);
-}
-
-/* ==========================================
-   MOBILE NAVBAR
-   ========================================== */
-
+.footer { padding-block: 3.25rem; }
+.footer .container { max-width: 1260px; width: 89vw; padding: 0; }
+.footer__copyright { text-align: left; }
+.markdown h1, .markdown h2 { letter-spacing: -.035em; }
+.markdown p, .markdown li { line-height: 1.7; }
+.markdown h1:first-child { font-size: clamp(2rem, 4vw, 2.7rem); }
+.markdown td code { overflow-wrap: anywhere; white-space: normal; }
+.markdown pre { line-height: 1.65; }
+.menu__link { font-size: .94rem; }
+:focus-visible { outline: 2px solid var(--ifm-color-primary); outline-offset: 3px; }
 @media (max-width: 996px) {
-  .header-github-link::before {
-    content: '';
-    width: 24px;
-    height: 24px;
-    background: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/%3E%3C/svg%3E")
-      no-repeat;
-    margin-right: 0.5rem;
-  }
-
-  html[data-theme='light'] .navbar {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e5e7eb;
-  }
-
-  html[data-theme='dark'] .navbar {
-    background-color: #0a0a0f;
-    border-bottom: 1px solid rgba(139, 92, 246, 0.15);
-  }
-
-  html[data-theme='dark'] .navbar-sidebar__brand {
-    border-bottom: 1px solid rgba(139, 92, 246, 0.15);
-  }
-
-  html[data-theme='light'] .navbar-sidebar__brand {
-    border-bottom: 1px solid #e5e7eb;
-  }
-
-  .navbar__items--left > button.navbar__toggle::before {
-    content: '';
-    color: var(--ifm-navbar-link-color);
-  }
-
-  .navbar__inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .navbar-sidebar {
-    height: 100vh;
-    padding: 1rem;
-  }
-
-  html[data-theme='light'] .navbar-sidebar {
-    background-color: #ffffff;
-    color: #1e1b4b;
-  }
-
-  html[data-theme='dark'] .navbar-sidebar {
-    background-color: #0a0a0f;
-    color: #f8fafc;
-  }
-
-  .navbar-sidebar .navbar__link {
-    color: var(--ifm-navbar-link-color);
-  }
-
-  .navbar-sidebar__close {
-    color: var(--ifm-navbar-link-color);
-  }
+  .navbar__inner { width: 100%; }
+  .navbar__brand { margin-right: .25rem; }
 }
-
-@media (min-width: 997px) {
-  .navbar {
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-  }
-}
-
-/* ==========================================
-   ADMONITION STYLES
-   ========================================== */
-
-.admonition {
-  border-left-width: 4px;
-  border-radius: 8px;
-  box-shadow: var(--luxury-shadow-soft);
-}
-
-.admonition-heading {
-  font-weight: 600;
-  font-family: var(--ifm-heading-font-family);
-}
-
-.admonition-icon svg {
-  fill: currentColor;
-}
-
-/* Dark mode admonitions */
-[data-theme='dark'] .admonition.alert--info {
-  border-color: var(--ifm-color-info);
-  background-color: rgba(96, 165, 250, 0.1);
-  color: #bfdbfe;
-}
-
-[data-theme='dark'] .admonition.alert--info .admonition-heading {
-  color: var(--ifm-color-info);
-}
-
-[data-theme='dark'] .admonition.alert--success {
-  border-color: var(--ifm-color-success);
-  background-color: rgba(52, 211, 153, 0.1);
-  color: #a7f3d0;
-}
-
-[data-theme='dark'] .admonition.alert--success .admonition-heading {
-  color: var(--ifm-color-success);
-}
-
-[data-theme='dark'] .admonition.alert--warning {
-  border-color: var(--ifm-color-warning);
-  background-color: rgba(251, 191, 36, 0.1);
-  color: #fde68a;
-}
-
-[data-theme='dark'] .admonition.alert--warning .admonition-heading {
-  color: var(--ifm-color-warning);
-}
-
-[data-theme='dark'] .admonition.alert--danger {
-  border-color: var(--ifm-color-danger);
-  background-color: rgba(244, 114, 182, 0.1);
-  color: #fbcfe8;
-}
-
-[data-theme='dark'] .admonition.alert--danger .admonition-heading {
-  color: var(--ifm-color-danger);
-}
-
-/* Light mode admonitions */
-[data-theme='light'] .admonition.alert--info {
-  border-color: var(--ifm-color-info);
-  background-color: rgba(59, 130, 246, 0.08);
-  color: #1e40af;
-}
-
-[data-theme='light'] .admonition.alert--info .admonition-heading {
-  color: var(--ifm-color-info);
-}
-
-[data-theme='light'] .admonition.alert--success {
-  border-color: var(--ifm-color-success);
-  background-color: rgba(16, 185, 129, 0.08);
-  color: #065f46;
-}
-
-[data-theme='light'] .admonition.alert--success .admonition-heading {
-  color: var(--ifm-color-success);
-}
-
-[data-theme='light'] .admonition.alert--warning {
-  border-color: var(--ifm-color-warning);
-  background-color: rgba(245, 158, 11, 0.08);
-  color: #92400e;
-}
-
-[data-theme='light'] .admonition.alert--warning .admonition-heading {
-  color: var(--ifm-color-warning);
-}
-
-[data-theme='light'] .admonition.alert--danger {
-  border-color: var(--ifm-color-danger);
-  background-color: rgba(236, 72, 153, 0.08);
-  color: #9d174d;
-}
-
-[data-theme='light'] .admonition.alert--danger .admonition-heading {
-  color: var(--ifm-color-danger);
-}
-
-/* ==========================================
-   CARD BORDER OVERRIDES
-   ========================================== */
-
-[data-theme='light'] div[class^='ecosystemCard'],
-[data-theme='light'] div[class^='featureCard'] {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-[data-theme='dark'] div[class^='ecosystemCard'],
-[data-theme='dark'] div[class^='featureCard'] {
-  border: 1px solid var(--luxury-glass-border);
-}
-
-/* ==========================================
-   ANNOUNCEMENT BAR
-   ========================================== */
-
-div[class^='announcementBar_'] button {
-  color: #FFFFFF !important;
-  opacity: 1 !important;
-  font-size: 1.25rem !important;
-}
-
-div[class^='announcementBar_'] button:hover {
-  color: var(--ifm-color-primary-light) !important;
-  opacity: 1 !important;
-}
-
-/* ==========================================
-   GLOBAL FONT OVERRIDE - NUCLEAR OPTION
-   Forces Space Grotesk on everything
-   ========================================== */
-
-/* Override all module classes and Infima defaults */
-[class*='button_'],
-[class*='title_'],
-[class*='Title_'],
-[class*='subtitle_'],
-[class*='Subtitle_'],
-[class*='heading_'],
-[class*='Heading_'],
-[class*='hero'],
-[class*='Hero'],
-[class*='navbar'],
-[class*='Navbar'],
-[class*='menu'],
-[class*='Menu'],
-[class*='sidebar'],
-[class*='Sidebar'],
-[class*='footer'],
-[class*='Footer'],
-[class*='card'],
-[class*='Card'],
-[class*='feature'],
-[class*='Feature'],
-div[class^='heroBanner'],
-div[class^='heroTitle'],
-div[class^='heroSubtitle'] {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
-}
-
-/* Ensure body text inherits */
-p, li, span, div, a, button, input, select, textarea {
-  font-family: inherit;
-}
-
-/* Final fallback - target everything in main content areas */
-main,
-main *,
-.main-wrapper,
-.main-wrapper * {
-  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

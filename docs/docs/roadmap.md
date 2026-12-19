@@ -42,8 +42,8 @@ The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, valid
 
 The [web client](./cli.md#reading-the-graph) shows a labeled resource map next to searchable findings and source data. Six themes cover the editor, map, history and runbooks.
 
-## Next milestone
+## Examples for agents
 
-Show how an agent investigates the same examples on the website, with links to the playground and MCP setup.
+Each [playground](/playground) challenge gives you a prompt, editable manifests, a working query and the evidence behind its graph. Try [preview traffic](/playground#preview) with both the browser and a [local MCP server](./mcp.md). The [website](/) shows the same investigation and a CI check for the route.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).
