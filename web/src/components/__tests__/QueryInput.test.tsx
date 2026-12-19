@@ -2,6 +2,7 @@ import React from 'react';
 import { render, fireEvent, screen, waitFor, act } from '@testing-library/react';
 import { expect, test, describe, vi, beforeEach } from 'vitest';
 import QueryInput from '../QueryInput';
+import { fetchAutocompleteSuggestions } from '../../api/queryApi';
 
 // Mock fetch globally
 const mockFetch = vi.fn();
@@ -17,6 +18,13 @@ describe('QueryInput Component', () => {
       ok: true,
       json: () => Promise.resolve({ context: 'test-context', namespace: 'test-namespace' })
     });
+  });
+
+  test('completes the original kind and field at the cursor in one request', async () => {
+    const prefix = 'MATCH (p:Pod) RETURN p.status.';
+    await fetchAutocompleteSuggestions(prefix + 'phase', prefix.length);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(`/api/autocomplete?query=${encodeURIComponent(prefix)}&position=${prefix.length}`);
   });
 
   test('submits query when button is clicked', () => {

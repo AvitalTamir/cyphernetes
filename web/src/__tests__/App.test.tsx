@@ -9,7 +9,6 @@ vi.mock('../api/queryApi', () => ({
   executeQuery: vi.fn(),
   loadTrace: vi.fn(),
   fetchAutocompleteSuggestions: vi.fn().mockResolvedValue([]),
-  convertResourceName: vi.fn().mockResolvedValue(''),
 }));
 
 // Mock child components
