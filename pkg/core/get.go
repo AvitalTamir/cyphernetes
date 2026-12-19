@@ -80,7 +80,7 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 	// Check if the resource has already been fetched for this exact query shape.
 	cacheKey, err := q.resourceFetchKey(n, namespace, fieldSelector, labelSelector, extraFilters)
 	if err != nil {
-		return fmt.Errorf("error getting resource fetch key: %v", err)
+		return fmt.Errorf("error finding API resource >> %w", err)
 	}
 
 	if cachedResult, ok := state.cachedResources(cacheKey); !ok {
