@@ -172,7 +172,7 @@ type syntaxHighlighter struct {
 }
 
 var (
-	keywordsRegex   = regexp.MustCompile(`(?i)\b(match|where|set|delete|create|sum|count|contains|as|in|not|and|return)\b`)
+	keywordsRegex   = regexp.MustCompile(`(?i)\b(explain|match|where|set|delete|create|sum|count|contains|as|in|not|and|return)\b`)
 	identifierRegex = regexp.MustCompile(`\(([^:)]*?)(?::([^)]+))?\)`)
 	propertiesRegex = regexp.MustCompile(`{([^{}]+)}`)
 	jsonPathRegex   = regexp.MustCompile(`\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+)\b`)
@@ -645,24 +645,36 @@ func runShell() {
 
 func processQuery(query string) (string, core.Graph, error) {
 	startTime := time.Now()
-	ast, err := core.ParseQuery(strings.TrimSuffix(query, ";"))
+	mode, query := core.SplitMode(query)
+	parse := core.ParseQuery
+	if mode == "EXPLAIN" {
+		parse = core.ParseReadOnly
+	}
+	ast, err := parse(strings.TrimSuffix(query, ";"))
 	if err != nil {
 		return "", core.Graph{}, fmt.Errorf("error parsing query >> %w", err)
 	}
-	results, err := executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
+	var data any
+	var results core.QueryResult
+	if mode == "EXPLAIN" {
+		data, err = executor.Explain(ast)
+	} else {
+		results, err = executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
+		data = results.Data
+	}
 	if err != nil {
 		return "", core.Graph{}, fmt.Errorf("error executing query >> %w", err)
 	}
 	execTime = time.Since(startTime)
-	if len(results.Data) == 0 {
+	if mode == "" && len(results.Data) == 0 {
 		return "{}", results.Graph, nil
 	}
 
 	var output []byte
 	if core.OutputFormat == "yaml" {
-		output, err = yaml.Marshal(results.Data)
+		output, err = yaml.Marshal(data)
 	} else {
-		output, err = json.MarshalIndent(results.Data, "", "  ")
+		output, err = json.MarshalIndent(data, "", "  ")
 		if err == nil && !returnRawJsonOutput {
 			output = []byte(formatJson(string(output)))
 		}
@@ -758,12 +770,11 @@ func wrapInColor(input string, color int) string {
 }
 
 func listRelationshipRules() (string, error) {
-	if executor != nil {
-		if err := executor.EnsureRelationships(); err != nil {
-			return "", err
-		}
+	available, err := executor.RelationshipRules()
+	if err != nil {
+		return "", err
 	}
-	rules := core.Map(core.GetRelationshipRules(), func(rule core.RelationshipRule, _ int) core.RelationshipType { return rule.Relationship })
+	rules := core.Map(available, func(rule core.RelationshipRule, _ int) core.RelationshipType { return rule.Relationship })
 
 	serializedRules, err := json.MarshalIndent(rules, "", "  ")
 	if err != nil {
@@ -774,12 +785,11 @@ func listRelationshipRules() (string, error) {
 }
 
 func describeRelationshipRule(input string) (string, error) {
-	if executor != nil {
-		if err := executor.EnsureRelationships(); err != nil {
-			return "", err
-		}
+	available, err := executor.RelationshipRules()
+	if err != nil {
+		return "", err
 	}
-	rule, ok := core.Find(core.GetRelationshipRules(), func(rule core.RelationshipRule) bool { return string(rule.Relationship) == input })
+	rule, ok := core.Find(available, func(rule core.RelationshipRule) bool { return string(rule.Relationship) == input })
 	if !ok {
 		return "", fmt.Errorf("relationship rule '%s' not found", input)
 	}
@@ -870,7 +880,7 @@ func printHelp() {
 		formatCmd("\\rl, \\relationship-rule <rule-name>", "Describe relationship rule"),
 
 		formatSection("\nQuery syntax:"),
-		wrapInColor("  MATCH (n:Pod) RETURN n;", descColor),
+		wrapInColor("  EXPLAIN MATCH (n:Pod) RETURN n;", descColor),
 		wrapInColor("  MATCH (n:Pod)->(s:Service) RETURN n.metadata.name, s.metadata.name;", descColor),
 
 		formatSection("\nMacros:"),

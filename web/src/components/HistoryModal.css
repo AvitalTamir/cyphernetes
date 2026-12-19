@@ -1,65 +1,121 @@
-.history-modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(5px);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 10001; /* Increased z-index to be above other elements */
-}
-
 .history-modal {
-  background-color: #2a2a2a;
-  border-radius: 8px;
-  padding: 20px;
-  width: 80%;
-  max-width: 600px;
-  max-height: 80vh;
+  width: min(680px, 100vw - 32px);
+  max-height: min(76dvh, 620px);
+  padding: 0;
+  margin: auto;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font: inherit;
+}
+
+.history-modal[open] { display: flex; flex-direction: column; }
+.history-modal::backdrop { background: rgb(0 0 0 / 32%); }
+
+.history-modal header,
+.history-modal footer,
+.history-search {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 12px 18px;
 }
 
-.history-modal h2 {
-  margin-top: 0;
-  margin-bottom: 15px;
-  color: #e0e0e0;
-  font-family: Arial, sans-serif;
-}
-
-.history-search-input {
-  width: calc(100% - 16px);
-  padding: 8px;
-  margin-bottom: 10px;
-  background-color: #3a3a3a;
-  border: 1px solid #4a4a4a;
-  color: #e0e0e0;
-  border-radius: 4px;
-}
-
-.history-list {
-  list-style-type: none;
-  padding: 0;
-  margin: 0;
-  overflow-y: auto;
-  flex-grow: 1;
-}
-
-.history-list li {
-  padding: 0;
+.history-modal h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+.history-modal button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
   cursor: pointer;
-  color: #e0e0e0;
-  transition: background-color 0.2s;
 }
 
-.history-list li:hover,
-.history-list li.selected {
-  background-color: #3a3a3a;
+.history-modal button:hover { background: var(--surface); color: var(--ink); }
+.history-modal button:focus-visible { outline: 2px solid var(--accent); }
+.history-search {
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.history-list li pre {
-  margin: 0 !important;
+.history-search:focus-within { border-bottom-color: var(--accent); }
+.history-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  outline: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.history-search input::placeholder { color: var(--muted); }
+.history-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-list li { padding: 14px 18px; cursor: pointer; }
+.history-list li + li { border-top: 1px solid var(--line); }
+.history-list li:hover { background: var(--surface); }
+.history-list li[aria-selected="true"] {
+  background: var(--tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.history-list pre,
+.history-list code {
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font: 13px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.history-list .token.comment { color: var(--muted); }
+.history-list .token.keyword { color: var(--accent); font-weight: 600; }
+.history-list .token.class-name { color: var(--code-kind); }
+.history-list .token.string { color: var(--good); }
+.history-list .token.number, .history-list .token.boolean { color: var(--warning); }
+
+.history-modal p {
+  margin: 0;
+  padding: 40px 18px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.history-modal footer {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.history-modal footer span { display: flex; align-items: center; gap: 4px; }
+.history-modal footer span:last-child { margin-left: auto; }
+.history-modal kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
 }

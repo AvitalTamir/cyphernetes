@@ -151,8 +151,16 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 	mockFindPotentialKinds = func([]*Relationship) []string { return []string{"Pod", "Deployment"} }
 	defer func() { mockFindPotentialKinds = oldMock }()
 
-	executor, _ := NewQueryExecutor(newHardeningProvider())
-	result := executeTestQuery(t, executor, `MATCH (s:Service {app: "a"})->(x) RETURN x.metadata.name AS targetName, COUNT{x} AS targetCount`)
+	p := &readCounter{hardeningProvider: newHardeningProvider()}
+	executor, _ := NewQueryExecutor(p)
+	ast, err := ParseReadOnly(`MATCH (s:Service {app: "a"})->(x) RETURN x.metadata.name AS targetName, COUNT{x} AS targetCount`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := executor.Execute(ast, "default")
+	if err != nil || p.reads != 3 {
+		t.Fatalf("expected one read each for Service, Pod and Deployment, got %d: %v", p.reads, err)
+	}
 
 	rows, ok := result.Data["x"].([]interface{})
 	if !ok || len(rows) != 2 {
@@ -167,6 +175,58 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 	}
 	if got := result.Data["aggregate"].(map[string]interface{})["targetCount"]; got != 2 {
 		t.Fatalf("merged aggregate count = %v, want 2", got)
+	}
+
+	// A --watch poll reuses the executor and AST but must fetch fresh objects.
+	p.resources["Service"] = nil
+	result, err = executor.Execute(ast, "default")
+	if err != nil || p.reads != 6 || len(result.Graph.Edges) != 0 {
+		t.Fatalf("expected fresh reads after Service removal, got %d, graph %v: %v", p.reads, result.Graph, err)
+	}
+	if count := result.Data["aggregate"].(map[string]any)["targetCount"]; count != 0 {
+		t.Fatalf("expected zero after Service removal, got %v", count)
+	}
+}
+
+func TestKindlessPagesSpanKinds(t *testing.T) {
+	old := mockFindPotentialKinds
+	mockFindPotentialKinds = func([]*Relationship) []string { return []string{"Pod", "Deployment"} }
+	defer func() { mockFindPotentialKinds = old }()
+	q, _ := NewQueryExecutor(newHardeningProvider())
+	const match = `MATCH (s:Service {app: "a"})->(x) RETURN `
+	for _, page := range []string{"", " LIMIT 10"} {
+		result := executeTestQuery(t, q, match+"COUNT{s}, COUNT{x}"+page)
+		counts := result.Data["aggregate"].(map[string]any)
+		if counts["count:s.$"] != 1 || counts["count:x.$"] != 2 {
+			t.Fatalf("expected one service and two targets with %q, got %v", page, counts)
+		}
+	}
+	const query = match + "x.metadata.name AS target "
+	for page, want := range map[string]string{
+		"ORDER BY target LIMIT 2":                 "deploy-a,pod-a",
+		"ORDER BY x.metadata.name SKIP 1 LIMIT 1": "pod-a",
+		"LIMIT 0": "",
+	} {
+		ast, err := ParseReadOnly(query + page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := q.Explain(ast)
+		if err != nil || len(plan.Steps) != 2 || plan.Steps[1].Limit == nil || plan.Steps[1].Items[0].JsonPath != "x.metadata.name" {
+			t.Fatalf("%s: missing page in plan %v: %v", page, plan, err)
+		}
+		var paths []string
+		result, err := q.Execute(ast, "default", WithPaths(&paths))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, item := range result.Data["x"].([]any) {
+			got = append(got, item.(map[string]any)["target"].(string))
+		}
+		if strings.Join(got, ",") != want || len(result.Graph.Edges) != len(got) || len(paths) != len(got) {
+			t.Fatalf("%s: expected %q, got %v and paths %v", page, want, result, paths)
+		}
 	}
 }
 

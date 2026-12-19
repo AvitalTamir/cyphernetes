@@ -256,7 +256,7 @@ var _ = Describe("Kindless Node Operations", func() {
 		// Check the aggregate sum
 		aggregate, ok := result.Data["aggregate"].(map[string]interface{})
 		Expect(ok).To(BeTrue())
-		Expect(aggregate["replicasSum"]).To(Equal(float64(6))) // Total replicas should be 6 (4 + 2)
+		Expect(aggregate["replicasSum"]).To(Equal(int64(6))) // Total replicas should be 6 (4 + 2)
 
 		// Remove the pod phase check since we don't care about the running state
 		// Just verify we can access the phase

@@ -1,22 +1,22 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
+	"sync"
 
 	"github.com/avitaltamir/cyphernetes/pkg/core"
-	"github.com/avitaltamir/cyphernetes/pkg/provider/apiserver"
+	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
+	"github.com/avitaltamir/cyphernetes/pkg/trace"
 	"github.com/gin-gonic/gin"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/apimachinery/pkg/util/sets"
 )
 
 type QueryRequest struct {
-	Query string `json:"query"`
+	Query    string `json:"query"`
+	ReadOnly bool   `json:"readOnly"`
 }
 
 type QueryResponse struct {
@@ -26,72 +26,109 @@ type QueryResponse struct {
 
 type ContextInfo struct {
 	Context   string `json:"context"`
-	Namespace string `json:"namespace,omitempty"`
+	Namespace string `json:"namespace"`
+	Trace     string `json:"trace,omitempty"`
+	Offline   bool   `json:"offline,omitempty"`
 }
 
-func setupAPIRoutes(router *gin.Engine) {
-	api := router.Group("/api")
-	{
-		api.POST("/query", handleQuery)
-		api.GET("/autocomplete", handleAutocomplete)
-		api.GET("/convert-resource-name", handleConvertResourceName)
-		api.GET("/context", handleGetContext)
-		api.GET("/health", handleHealth)
+type webAPI struct {
+	mu     sync.RWMutex
+	info   ContextInfo
+	dryRun bool
+}
 
-		api.GET("/config", handleGetConfig)
-		api.POST("/config", handleSetConfig)
+// Capture the selected namespace and dry-run setting together for each query.
+func (a *webAPI) settings() (ContextInfo, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.info, a.dryRun
+}
 
-		api.GET("/namespaces", handleGetNamespaces)
-		api.POST("/namespace", handleSetNamespace)
+func setupAPIRoutes(router *gin.Engine, namespace, target string) {
+	_, offline := executor.Provider().(*manifest.Provider)
+	name := "offline"
+	if !offline {
+		name, _, _ = getCurrentContext()
+		if name == "" {
+			name = "in-cluster"
+		}
 	}
+	a := &webAPI{info: ContextInfo{Context: name, Namespace: namespace, Trace: target, Offline: offline}, dryRun: DryRun}
+	api := router.Group("/api")
+	api.POST("/query", a.handleQuery)
+	api.GET("/trace", a.handleTrace)
+	api.GET("/relationships", handleRelationships)
+	api.GET("/autocomplete", handleAutocomplete)
+	api.GET("/convert-resource-name", handleConvertResourceName)
+	api.GET("/context", a.handleGetContext)
+	api.GET("/health", handleHealth)
+	api.GET("/config", a.handleGetConfig)
+	api.POST("/config", a.handleSetConfig)
+	api.GET("/namespaces", a.handleGetNamespaces)
+	api.POST("/namespace", a.handleSetNamespace)
 }
 
-func handleQuery(c *gin.Context) {
+func (a *webAPI) handleQuery(c *gin.Context) {
 	var req QueryRequest
-	if err := c.BindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid request: %v", err)})
 		return
 	}
-
-	if executor == nil {
-		fmt.Printf("Failed to initialize executor\n")
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to initialize query executor"})
-		return
+	info, dryRun := a.settings()
+	mode, query := core.SplitMode(req.Query)
+	parse := core.ParseQuery
+	if info.Offline || info.Trace != "" || req.ReadOnly || mode != "" {
+		parse = core.ParseReadOnly
 	}
-
-	// Parse the query
-	ast, err := core.ParseQuery(req.Query)
+	ast, err := parse(query)
 	if err != nil {
-		fmt.Printf("Parse error: %v\n", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Error parsing query: %v", err)})
 		return
 	}
 
-	// Execute the query
-	result, err := executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
+	var data any
+	graph := core.Graph{Nodes: []core.Node{}, Edges: []core.Edge{}}
+	if mode == "EXPLAIN" {
+		data, err = executor.Explain(ast)
+	} else {
+		var result core.QueryResult
+		result, err = executor.Execute(ast, info.Namespace, core.WithDryRun(dryRun), core.WithEvidence())
+		data, graph = result.Data, result.Graph
+	}
 	if err != nil {
-		fmt.Printf("Execution error: %v\n", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Error executing query: %v", err)})
 		return
 	}
-
-	// Convert to JSON
-	resultJson, err := json.Marshal(result.Data)
+	resultJSON, err := json.Marshal(data)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Error marshaling result: %v", err)})
 		return
 	}
-
-	graphJson, err := json.Marshal(result.Graph)
+	graphJSON, err := json.Marshal(graph)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Error marshaling graph: %v", err)})
 		return
 	}
+	c.JSON(http.StatusOK, QueryResponse{Result: string(resultJSON), Graph: string(graphJSON)})
+}
 
-	c.JSON(http.StatusOK, QueryResponse{
-		Result: string(resultJson),
-		Graph:  string(graphJson),
-	})
+func (a *webAPI) handleTrace(c *gin.Context) {
+	info, _ := a.settings()
+	report, err := trace.Run(executor.Provider(), info.Namespace, c.Query("target"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, report)
+}
+
+func handleRelationships(c *gin.Context) {
+	kinds, err := executor.RelatedKinds(c.Query("kind"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"kinds": kinds})
 }
 
 func handleAutocomplete(c *gin.Context) {
@@ -99,7 +136,7 @@ func handleAutocomplete(c *gin.Context) {
 	pos := c.Query("position")
 
 	position, err := strconv.Atoi(pos)
-	if err != nil {
+	if err != nil || position < 0 || position > len([]rune(query)) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid position"})
 		return
 	}
@@ -140,124 +177,71 @@ func handleConvertResourceName(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"singular": gvr.Resource})
 }
 
-func handleGetContext(c *gin.Context) {
-	// Get the kubeconfig loader
-	rules := clientcmd.NewDefaultClientConfigLoadingRules()
-	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		rules,
-		&clientcmd.ConfigOverrides{},
-	).RawConfig()
-
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not load kubeconfig"})
-		return
-	}
-
-	// Get current context, honoring an explicit --context override.
-	currentContext := config.CurrentContext
-	if core.KubeContext != "" {
-		currentContext = core.KubeContext
-	}
-	if currentContext == "" {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "No current context set"})
-		return
-	}
-
-	c.JSON(http.StatusOK, ContextInfo{
-		Context:   currentContext,
-		Namespace: core.Namespace,
-	})
+func (a *webAPI) handleGetContext(c *gin.Context) {
+	info, _ := a.settings()
+	c.JSON(http.StatusOK, info)
 }
 
-func handleSetConfig(c *gin.Context) {
+func (a *webAPI) handleSetConfig(c *gin.Context) {
 	var config struct {
 		DryRun *bool `json:"dryRun"`
 	}
-
-	if err := c.BindJSON(&config); err != nil {
+	if err := c.ShouldBindJSON(&config); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid request: %v", err)})
 		return
 	}
-
-	// Update dry run mode if provided. Dry-run is applied per query execution
-	// (see WithDryRun where queries are run), so we only store the flag here.
+	a.mu.Lock()
 	if config.DryRun != nil {
-		DryRun = *config.DryRun
+		a.dryRun = *config.DryRun
 	}
-
-	// Return the updated configuration
-	c.JSON(http.StatusOK, gin.H{
-		"dryRun": DryRun,
-	})
+	dryRun := a.dryRun
+	a.mu.Unlock()
+	c.JSON(http.StatusOK, gin.H{"dryRun": dryRun})
 }
 
-func handleGetConfig(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"dryRun": DryRun,
-	})
+func (a *webAPI) handleGetConfig(c *gin.Context) {
+	_, dryRun := a.settings()
+	c.JSON(http.StatusOK, gin.H{"dryRun": dryRun})
 }
 
-// handleGetNamespaces returns a list of all available namespaces
-func handleGetNamespaces(c *gin.Context) {
-	// Get the provider from the executor
-	if executor == nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Executor not initialized"})
-		return
+func (a *webAPI) handleGetNamespaces(c *gin.Context) {
+	p := executor.Provider()
+	var objects []map[string]any
+	if local, ok := p.(*manifest.Provider); ok {
+		objects = local.Resources()
+	} else {
+		value, err := p.GetK8sResources("Namespace", "", "", "")
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to list namespaces: %v", err)})
+			return
+		}
+		objects, _ = value.([]map[string]any)
 	}
-
-	// Get the API server provider directly
-	apiProvider, ok := executor.Provider().(*apiserver.APIServerProvider)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Provider is not an APIServerProvider"})
-		return
+	names := sets.New[string]()
+	for _, obj := range objects {
+		meta, _ := obj["metadata"].(map[string]any)
+		ns, _ := meta["namespace"].(string)
+		if obj["kind"] == "Namespace" {
+			ns, _ = meta["name"].(string)
+		}
+		if ns != "" {
+			names.Insert(ns)
+		}
 	}
-
-	// Get the clientset directly from the provider
-	clientset, err := apiProvider.GetClientset()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to get clientset: %v", err)})
-		return
-	}
-
-	// Get the list of namespaces
-	namespaces, err := clientset.CoreV1().Namespaces().List(context.TODO(), metav1.ListOptions{})
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to list namespaces: %v", err)})
-		return
-	}
-
-	// Extract namespace names
-	namespaceList := make([]string, 0, len(namespaces.Items))
-	for _, ns := range namespaces.Items {
-		namespaceList = append(namespaceList, ns.Name)
-	}
-
-	// Sort the namespaces alphabetically
-	sort.Strings(namespaceList)
-
-	// Return the list of namespaces
-	c.JSON(http.StatusOK, gin.H{
-		"namespaces": namespaceList,
-		"current":    core.Namespace,
-	})
+	info, _ := a.settings()
+	c.JSON(http.StatusOK, gin.H{"namespaces": sets.List(names), "current": info.Namespace})
 }
 
-// handleSetNamespace sets the current namespace
-func handleSetNamespace(c *gin.Context) {
+func (a *webAPI) handleSetNamespace(c *gin.Context) {
 	var req struct {
 		Namespace string `json:"namespace"`
 	}
-
-	if err := c.BindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid request: %v", err)})
 		return
 	}
-
-	// Set the namespace
-	core.Namespace = req.Namespace
-
-	// Return the updated namespace
-	c.JSON(http.StatusOK, gin.H{
-		"namespace": core.Namespace,
-	})
+	a.mu.Lock()
+	a.info.Namespace = req.Namespace
+	a.mu.Unlock()
+	c.JSON(http.StatusOK, gin.H{"namespace": req.Namespace})
 }

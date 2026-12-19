@@ -74,7 +74,7 @@ func Diff(before, after []map[string]any) ([]Change, error) {
 
 // Restrict built-in rules to their Kubernetes API groups. A custom resource
 // named Service, for example, should never pick up a core Service's edges.
-var diffKinds = map[string]string{
+var builtinKinds = map[string]string{
 	"Pod": "pods", "Service": "services", "Endpoints": "endpoints", "Namespace": "namespaces",
 	"PersistentVolume": "persistentvolumes", "PersistentVolumeClaim": "persistentvolumeclaims", "ConfigMap": "configmaps",
 	"Deployment.apps": "deployments", "ReplicaSet.apps": "replicasets", "DaemonSet.apps": "daemonsets", "StatefulSet.apps": "statefulsets",
@@ -92,8 +92,9 @@ func diffRef(obj map[string]any) (ResourceRef, error) {
 		return ResourceRef{}, err
 	}
 	version, _ := obj["apiVersion"].(string)
-	group := schema.FromAPIVersionAndKind(version, node.Kind).Group
-	return ResourceRef{Group: group, Kind: node.Kind, Namespace: node.Namespace, Name: node.Name}, nil
+	kind := obj["kind"].(string)
+	group := schema.FromAPIVersionAndKind(version, kind).Group
+	return ResourceRef{Group: group, Kind: kind, Namespace: node.Namespace, Name: node.Name}, nil
 }
 
 // Use Change with an empty Event as the identity. Edges carry no object data.
@@ -109,7 +110,7 @@ func diffGraph(objects []map[string]any) (map[Change]map[string]any, error) {
 		if _, ok := graph[key]; ok {
 			return nil, fmt.Errorf("duplicate resource %s", ref)
 		}
-		kind := diffKinds[schema.GroupKind{Group: ref.Group, Kind: ref.Kind}.String()]
+		kind := builtinKinds[schema.GroupKind{Group: ref.Group, Kind: ref.Kind}.String()]
 		byKind[kind] = append(byKind[kind], obj)
 
 		// Compare desired state without status or server-generated metadata.

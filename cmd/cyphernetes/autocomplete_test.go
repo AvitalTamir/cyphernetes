@@ -13,7 +13,11 @@ import (
 )
 
 func TestAutocompleteUsesActiveProvider(t *testing.T) {
-	p, err := manifest.Parse([]byte("apiVersion: v1\nkind: Pod\nmetadata: {name: web}\nspec: {nodeName: worker}"))
+	p, err := manifest.Parse([]byte(`apiVersion: v1
+kind: Pod
+metadata: {name: web}
+spec: {nodeName: worker, containers: [{name: web, image: nginx}]}
+status: {phase: Running}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,14 +28,23 @@ func TestAutocompleteUsesActiveProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := gin.New()
-	setupAPIRoutes(router)
+	setupAPIRoutes(router, "", "")
 	autocomplete := func(query string) string {
-		return "/api/autocomplete?query=" + url.QueryEscape(query) + "&position=" + strconv.Itoa(len(query))
+		return "/api/autocomplete?query=" + url.QueryEscape(query) + "&position=" + strconv.Itoa(len([]rune(query)))
 	}
 	for path, want := range map[string]string{
-		"/api/convert-resource-name?name=po":          `{"singular":"pods"}`,
-		autocomplete("MATCH (p:podt"):                 `{"suggestions":["emplates"]}`,
-		autocomplete("MATCH (p:po) RETURN p.spec.no"): `{"suggestions":["deName"]}`,
+		"/api/convert-resource-name?name=po":                          `{"singular":"pods"}`,
+		autocomplete("MATCH (p:podt"):                                 `{"suggestions":["emplates"]}`,
+		autocomplete("MATCH (p:Podt"):                                 `{"suggestions":["emplates"]}`,
+		autocomplete("MATCH (p:Pod) RETURN p."):                       `{"suggestions":["apiVersion","kind","metadata.","spec.","status."]}`,
+		autocomplete("match (p: pod)\nreturn p.spec."):                `{"suggestions":["containers[*].","nodeName"]}`,
+		autocomplete("MATCH (p:Pod) RETURN p.metadata.name"):          `{"suggestions":["space"]}`,
+		autocomplete("MATCH (p:Pod) RETURN p.status.phase"):           `{"suggestions":[]}`,
+		autocomplete("MATCH (p:Pod) RETURN p.spec.containers["):       `{"suggestions":["*]."]}`,
+		autocomplete("MATCH (p:Pod) RETURN p.spec.containers[0].im"):  `{"suggestions":["age"]}`,
+		autocomplete("MATCH (p:Pod) RETURN p.spec.containers[*]."):    `{"suggestions":["image","name"]}`,
+		autocomplete("MATCH (p:Pod {name: 'café'}) RETURN p.status."): `{"suggestions":["phase"]}`,
+		autocomplete("MATCH (p:po) RETURN p.spec.no"):                 `{"suggestions":["deName"]}`,
 	} {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -118,6 +131,7 @@ func TestGetKindForIdentifier(t *testing.T) {
 		expected   string
 	}{
 		{"Simple case", "MATCH (p:Pod)", "p", "Pod"},
+		{"Latest binding", "MATCH (p:Service) RETURN p; MATCH (p:Pod) /* a; b */ RETURN p.", "p", "Pod"},
 		{"Multiple identifiers", "MATCH (p:Pod), (d:Deployment)", "d", "Deployment"},
 		{"No match", "MATCH (p:Pod)", "x", ""},
 		{"Empty line", "", "p", ""},
@@ -134,27 +148,19 @@ func TestGetKindForIdentifier(t *testing.T) {
 }
 
 func TestIsJSONPathContext(t *testing.T) {
-	tests := []struct {
-		name     string
-		line     string
-		pos      int
-		lastWord string
-		expected bool
+	for _, tt := range []struct {
+		line, lastWord string
+		expected       bool
 	}{
-		// {"JSONPath context", "RETURN p.met", 16, "p.metadata", true},
-		{"Not JSONPath context", "MATCH (p:Pod)", 12, "Pod", false},
-		{"Empty string", "", 0, "", false},
-		// {"SET context", "SET p.metadata.name", 19, "p.metadata.name", true},
-		{"WHERE context", "WHERE p.metadata.name", 21, "p.metadata.name", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isJSONPathContext(tt.line, tt.pos, tt.lastWord)
-			if result != tt.expected {
-				t.Errorf("Expected %v, but got %v", tt.expected, result)
-			}
-		})
+		{"RETURN p.met", "p.met", true},
+		{"MATCH (p:Pod)", "Pod", false},
+		{"", "", false},
+		{"SET p.metadata.name", "p.metadata.name", true},
+		{"WHERE p.metadata.name", "p.metadata.name", true},
+	} {
+		if got := isJSONPathContext(tt.line, tt.lastWord); got != tt.expected {
+			t.Errorf("isJSONPathContext(%q, %q) = %t, want %t", tt.line, tt.lastWord, got, tt.expected)
+		}
 	}
 }
 
