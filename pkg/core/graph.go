@@ -1,76 +1,63 @@
 package core
 
-import "fmt"
+import (
+	"slices"
+	"strings"
+)
 
-func (q *QueryExecutor) buildGraph(result *QueryResult) {
-	debugLog("Building graph")
-	debugLog("Initial nodes: %+v\n", result.Graph.Nodes)
-
-	nodes := []Node{}
-	nodeMap := make(map[string]bool)
-	for _, node := range result.Graph.Nodes {
-		addGraphNode(&nodes, nodeMap, node)
+// Key identifies a graph resource, independently of its query variable.
+func (n Node) Key() string {
+	key := n.Name
+	if n.Namespace != "" {
+		key = n.Namespace + "/" + key
 	}
-
-	// Process nodes from result data
-	for key, resources := range result.Data {
-		resourcesSlice, ok := resources.([]interface{})
-		if !ok || len(resourcesSlice) == 0 {
-			continue
-		}
-		for _, resource := range resourcesSlice {
-			resourceMap, ok := resource.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			metadata, err := getResourceMetadata(resourceMap)
-			if err != nil {
-				continue
-			}
-			name, err := getResourceName(metadata)
-			if err != nil {
-				continue
-			}
-			kind, err := getResourceKind(resourceMap)
-			if err != nil {
-				continue
-			}
-			node := Node{
-				Id:   key,
-				Kind: kind,
-				Name: name,
-			}
-			if node.Kind != "Namespace" {
-				node.Namespace = getNamespaceName(metadata)
-			}
-			debugLog("Adding node from result data: %+v\n", node)
-			addGraphNode(&nodes, nodeMap, node)
-		}
+	key = n.Kind + "/" + key
+	if n.Context != "" {
+		key = n.Context + "/" + key
 	}
-	result.Graph.Nodes = nodes
-
-	// Process edges
-	var edges []Edge
-	edgeMap := make(map[string]bool)
-	for _, edge := range result.Graph.Edges {
-		edgeKey := fmt.Sprintf("%s-%s-%s", edge.From, edge.To, edge.Type)
-		reverseEdgeKey := fmt.Sprintf("%s-%s-%s", edge.To, edge.From, edge.Type)
-
-		if !edgeMap[edgeKey] && !edgeMap[reverseEdgeKey] {
-			edges = append(edges, edge)
-			edgeMap[edgeKey] = true
-			edgeMap[reverseEdgeKey] = true
-		}
-	}
-	result.Graph.Edges = edges
+	return key
 }
 
-func addGraphNode(nodes *[]Node, seen map[string]bool, node Node) {
-	key := fmt.Sprintf("%s/%s/%s", node.Kind, node.Namespace, node.Name)
-	if !seen[key] {
-		seen[key] = true
-		*nodes = append(*nodes, node)
+func resourceNode(alias string, resource map[string]interface{}) (Node, error) {
+	metadata, err := getResourceMetadata(resource)
+	if err != nil {
+		return Node{}, err
 	}
+	name, err := getResourceName(metadata)
+	if err != nil {
+		return Node{}, err
+	}
+	kind, err := getResourceKind(resource)
+	if err != nil {
+		return Node{}, err
+	}
+	ns, _ := metadata["namespace"].(string)
+	return Node{Id: alias, Kind: kind, Name: name, Namespace: ns}, nil
+}
+
+func buildGraph(rows []matchRow) Graph {
+	out := Graph{Nodes: []Node{}, Edges: []Edge{}}
+	nodes := make(map[string]bool)
+	edges := make(map[Edge]bool)
+	for _, row := range rows {
+		for _, binding := range row.nodes {
+			key := binding.Key()
+			if !nodes[key] {
+				nodes[key] = true
+				out.Nodes = append(out.Nodes, binding.Node)
+			}
+		}
+		for _, edge := range row.edges {
+			if !edges[edge] {
+				edges[edge] = true
+				out.Edges = append(out.Edges, edge)
+				edge.From, edge.To = edge.To, edge.From
+				edges[edge] = true
+			}
+		}
+	}
+	slices.SortFunc(out.Nodes, func(a, b Node) int { return strings.Compare(a.Key(), b.Key()) })
+	return out
 }
 
 func getNamespaceName(metadata map[string]interface{}) string {

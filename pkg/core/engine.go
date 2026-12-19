@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 
@@ -15,6 +16,7 @@ type Node struct {
 	Kind      string
 	Name      string
 	Namespace string
+	Context   string `json:",omitempty" yaml:",omitempty"`
 }
 
 type Edge struct {
@@ -39,6 +41,7 @@ type QueryExecutor struct {
 
 var (
 	executorInstance *QueryExecutor
+	executorInitErr  error
 	contextExecutors map[string]*QueryExecutor
 	once             sync.Once
 	GvrCache         map[string]schema.GroupVersionResource
@@ -257,37 +260,30 @@ func (q *QueryExecutor) Execute(ast *Expression, namespace string, opts ...Execu
 }
 
 func GetQueryExecutorInstance(p provider.Provider) *QueryExecutor {
+	executor, err := InitQueryExecutor(p)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error initializing query executor:", err)
+	}
+	return executor
+}
+
+// InitQueryExecutor initializes the shared executor, including schema discovery and relationships.
+func InitQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 	once.Do(func() {
-		if p == nil {
-			fmt.Println("Error creating query executor: executor error")
+		executorInstance, executorInitErr = NewQueryExecutor(p)
+		if executorInitErr != nil {
 			return
 		}
-
-		executor, err := NewQueryExecutor(p)
-		if err != nil {
-			fmt.Printf("Error creating QueryExecutor instance: %v\n", err)
-			return
-		}
-
-		executorInstance = executor
 		contextExecutors = make(map[string]*QueryExecutor)
-
-		// Initialize GVR cache
-		if err := InitGVRCache(p); err != nil {
-			fmt.Printf("Error initializing GVR cache: %v\n", err)
+		if executorInitErr = InitGVRCache(p); executorInitErr != nil {
 			return
 		}
-
-		// Initialize resource specs
-		if err := InitResourceSpecs(p); err != nil {
-			fmt.Printf("Error initializing resource specs: %v\n", err)
+		if executorInitErr = InitResourceSpecs(p); executorInitErr != nil {
 			return
 		}
-
-		// Initialize relationships
 		InitializeRelationships(ResourceSpecs, p)
 	})
-	return executorInstance
+	return executorInstance, executorInitErr
 }
 
 func (q *QueryExecutor) Provider() provider.Provider {

@@ -136,19 +136,6 @@ func TestCyphernetesShellNoColorFlagHelper(t *testing.T) {
 	fmt.Print(shellPrompt())
 }
 
-func TestCyphernetesQueryQuietMode(t *testing.T) {
-	stdout, _ := runTestCommand(t, "TestCyphernetesQueryQuietModeHelper", "TEST_CYPHERNETES_QUERY_QUIET_MODE")
-	checkOutput(t, stdout, "Initializing relationships", "\"cyphernetes query 'match (p:pod) return p'\"", true)
-}
-
-func TestCyphernetesQueryQuietModeHelper(t *testing.T) {
-	if os.Getenv("TEST_CYPHERNETES_QUERY_QUIET_MODE") != "1" {
-		return
-	}
-	os.Args = []string{"cyphernetes", "query", "'match (p:pod) return p'"}
-	main()
-}
-
 func TestCyphernetesVersion(t *testing.T) {
 	stdout, _ := runTestCommand(t, "TestCyphernetesVersionHelper", "TEST_CYPHERNETES_VERSION")
 	checkOutput(t, stdout, "Cyphernetes dev\nLicense: Apache 2.0\nSource: https://github.com/avitaltamir/cyphernetes\n", "\"cyphernetes --version\"", false)

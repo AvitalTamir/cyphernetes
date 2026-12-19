@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -26,7 +25,6 @@ import (
 
 //go:embed default_macros.txt
 var defaultMacros string
-var executeStatementFunc = executeStatement
 var ctx string
 
 var ShellCmd = &cobra.Command{
@@ -412,7 +410,7 @@ func initAndRunShell(_ *cobra.Command, _ []string) {
 	userMacrosFile := os.Getenv("HOME") + "/.cyphernetes/macros"
 	if _, err := os.Stat(userMacrosFile); err == nil {
 		if err := macroManager.LoadMacrosFromFile(userMacrosFile); err != nil {
-			fmt.Printf("Error loading user macros: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Error loading user macros: %v\n", err)
 		}
 	}
 
@@ -485,9 +483,6 @@ func initAndRunShell(_ *cobra.Command, _ []string) {
 			if err != nil {
 				fmt.Printf("Error >> %s\n", err)
 			} else {
-				if !returnRawJsonOutput {
-					result = formatJson(result)
-				}
 				fmt.Println(result)
 				if printQueryExecutionTime {
 					fmt.Printf("\nMacro executed in %s\n\n", execTime)
@@ -672,15 +667,7 @@ func initAndRunShell(_ *cobra.Command, _ []string) {
 				continue
 			}
 			if !disableGraphOutput {
-				graphAscii, err := drawGraph(graph)
-				if err != nil {
-					fmt.Printf("Error >> %s\n", err)
-				} else {
-					fmt.Println(graphAscii)
-				}
-			}
-			if !returnRawJsonOutput {
-				result = formatJson(result)
+				fmt.Print(drawGraph(graph, graphLayoutLR))
 			}
 			if result != "{}" {
 				fmt.Println(result)
@@ -694,149 +681,32 @@ func initAndRunShell(_ *cobra.Command, _ []string) {
 
 func processQuery(query string) (string, core.Graph, error) {
 	startTime := time.Now()
-
-	query = strings.TrimSuffix(query, ";")
-
-	var result string
-	var graph core.Graph
-	var err error
-
-	if strings.HasPrefix(query, ":") {
-		macroName := strings.TrimPrefix(query, ":")
-		parts := strings.Fields(macroName)
-		macroName = parts[0]
-		args := parts[1:]
-
-		statements, err := macroManager.ExecuteMacro(macroName, args)
-		if err != nil {
-			return "", core.Graph{}, err
-		}
-
-		var results []string
-		var graphInternal core.Graph
-		for i, stmt := range statements {
-			result, err := executeStatementFunc(stmt)
-			if err != nil {
-				return "", core.Graph{}, fmt.Errorf("error executing statement %d: %w", i+1, err)
-			}
-
-			// unmarshal the result into a map[string]interface{}
-			var resultMap map[string]interface{}
-			err = json.Unmarshal([]byte(result), &resultMap)
-			if err != nil {
-				return "", core.Graph{}, fmt.Errorf("error unmarshalling result: %w", err)
-			}
-
-			buildDataAndGraph(resultMap, &result, &graphInternal)
-
-			// add the result to the graph
-			graph = mergeGraphs(graph, graphInternal)
-
-			// check if the result has a key called "Data"
-			if resultMap["Data"] != nil {
-				results = append(results, resultMap["Data"].(string))
-			}
-		}
-
-		result = strings.Join(results, "\n")
-	} else {
-		res, err := executeStatement(query)
-		if err != nil {
-			return "", core.Graph{}, err
-		}
-		var resultMap map[string]interface{}
-		err = json.Unmarshal([]byte(res), &resultMap)
-		if err != nil {
-			return "", core.Graph{}, fmt.Errorf("error unmarshalling result: %w", err)
-		}
-
-		buildDataAndGraph(resultMap, &result, &graph)
-	}
-
-	// Sanitize the graph
-	graph, err = sanitizeGraph(graph, result)
+	ast, err := core.ParseQuery(strings.TrimSuffix(query, ";"))
 	if err != nil {
-		return "", core.Graph{}, fmt.Errorf("error sanitizing graph: %w", err)
+		return "", core.Graph{}, fmt.Errorf("error parsing query >> %w", err)
 	}
-
-	execTime = time.Since(startTime)
-	return result, graph, err
-}
-
-func buildDataAndGraph(resultMap map[string]interface{}, result *string, graph *core.Graph) error {
-	// check if interface is nil
-	if graphInternal, ok := resultMap["Graph"]; ok {
-		// check that graphInternal has "Nodes" and "Edges"
-		if nodes, ok := graphInternal.(map[string]interface{})["Nodes"]; ok {
-			nodeIds := nodes.([]interface{})
-			for _, nodeId := range nodeIds {
-				graph.Nodes = append(graph.Nodes, core.Node{
-					Id:   nodeId.(map[string]interface{})["Id"].(string),
-					Name: nodeId.(map[string]interface{})["Name"].(string),
-					Kind: nodeId.(map[string]interface{})["Kind"].(string),
-				})
-			}
-		}
-		if edges, ok := graphInternal.(map[string]interface{})["Edges"]; ok && edges != nil {
-			for _, edge := range edges.([]interface{}) {
-				// check LeftNode and RightNode are not nil
-				if edge.(map[string]interface{})["From"] != nil && edge.(map[string]interface{})["To"] != nil && edge.(map[string]interface{})["Type"] != nil {
-					graph.Edges = append(graph.Edges, core.Edge{
-						From: edge.(map[string]interface{})["From"].(string),
-						To:   edge.(map[string]interface{})["To"].(string),
-						Type: edge.(map[string]interface{})["Type"].(string),
-					})
-				}
-			}
-		}
-	}
-
-	if data, ok := resultMap["Data"]; ok {
-		// Marshal data based on the output format
-		var output []byte
-		var err error
-		if core.OutputFormat == "yaml" {
-			output, err = yaml.Marshal(data)
-		} else { // core.OutputFormat == "json"
-			output, err = json.MarshalIndent(data, "", "  ")
-			if !returnRawJsonOutput {
-				output = []byte(formatJson(string(output)))
-			}
-		}
-
-		// Handle marshalling errors
-		if err != nil {
-			return fmt.Errorf("error marshalling data: %w", err)
-		}
-
-		*result = string(output)
-	} else {
-		*result = "{}"
-	}
-	return nil
-}
-
-func executeStatement(query string) (string, error) {
-	ast, err := core.ParseQuery(query)
-	if err != nil {
-		return "", fmt.Errorf("error parsing query >> %s", err)
-	}
-
 	results, err := executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
 	if err != nil {
-		return "", fmt.Errorf("error executing query >> %s", err)
+		return "", core.Graph{}, fmt.Errorf("error executing query >> %w", err)
+	}
+	execTime = time.Since(startTime)
+	if len(results.Data) == 0 {
+		return "{}", results.Graph, nil
 	}
 
-	// Check if results is nil or empty
-	if results.Data == nil || (reflect.ValueOf(results.Data).Kind() == reflect.Map && len(results.Data) == 0) {
-		return "{}", nil
+	var output []byte
+	if core.OutputFormat == "yaml" {
+		output, err = yaml.Marshal(results.Data)
+	} else {
+		output, err = json.MarshalIndent(results.Data, "", "  ")
+		if err == nil && !returnRawJsonOutput {
+			output = []byte(formatJson(string(output)))
+		}
 	}
-
-	json, err := json.MarshalIndent(results, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("error marshalling results >> %s", err)
+		return "", core.Graph{}, fmt.Errorf("error marshalling results >> %w", err)
 	}
-	return string(json), nil
+	return string(output), results.Graph, nil
 }
 
 func formatJson(jsonString string) string {
@@ -880,14 +750,14 @@ func init() {
 
 	// Load default macros from the embedded content
 	if err := macroManager.LoadMacrosFromString("default_macros.txt", defaultMacros); err != nil {
-		fmt.Printf("Error loading default macros: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error loading default macros: %v\n", err)
 	}
 
 	// Load user macros
 	userMacrosFile := os.Getenv("HOME") + "/.cyphernetes/macros"
 	if _, err := os.Stat(userMacrosFile); err == nil {
 		if err := macroManager.LoadMacrosFromFile(userMacrosFile); err != nil {
-			fmt.Printf("Error loading user macros: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Error loading user macros: %v\n", err)
 		}
 	}
 

@@ -389,7 +389,7 @@ func (p *APIServerProvider) DeleteK8sResources(kind, name, namespace string, dry
 	var deleteErr error
 	if namespace != "" && isNamespaced {
 		deleteErr = p.dynamicClient.Resource(gvr).Namespace(namespace).Delete(context.TODO(), name, deleteOpts)
-		if deleteErr == nil {
+		if deleteErr == nil && !p.quietMode {
 			if dryRun {
 				fmt.Printf("Dry run mode: would delete %s/%s\n", strings.ToLower(kind), name)
 			} else {
@@ -441,7 +441,7 @@ func (p *APIServerProvider) CreateK8sResource(kind, name, namespace string, body
 	if namespace != "" && isNamespaced {
 		metadata["namespace"] = namespace
 		_, err = p.dynamicClient.Resource(gvr).Namespace(namespace).Create(context.TODO(), unstructuredObj, createOpts)
-		if err == nil {
+		if err == nil && !p.quietMode {
 			if dryRun {
 				fmt.Printf("\nDry run mode: would create %s/%s", strings.ToLower(kind), name)
 			} else {
@@ -600,12 +600,7 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 						return fmt.Errorf("error applying container merge patch: %v", err)
 					}
 
-					if dryRun {
-						fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-					} else {
-						fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-					}
-
+					p.reportPatch(kind, name, namespace, dryRun)
 					return nil
 				}
 			}
@@ -663,12 +658,7 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 					return fmt.Errorf("error applying merge patch: %v", err)
 				}
 
-				if dryRun {
-					fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-				} else {
-					fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-				}
-
+				p.reportPatch(kind, name, namespace, dryRun)
 				return nil
 			}
 		}
@@ -794,13 +784,19 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 		}
 	}
 
+	p.reportPatch(kind, name, namespace, dryRun)
+	return nil
+}
+
+func (p *APIServerProvider) reportPatch(kind, name, namespace string, dryRun bool) {
+	if p.quietMode {
+		return
+	}
 	if dryRun {
 		fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
 	} else {
 		fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
 	}
-
-	return nil
 }
 
 type GroupVersion interface {

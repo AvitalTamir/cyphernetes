@@ -2,11 +2,14 @@ import React, { useRef, useState, useEffect, useCallback, forwardRef, useImperat
 import ForceGraph2D from 'react-force-graph-2d';
 import './GraphVisualization.css';
 
-interface Node {
+export interface GraphNode {
   id: string;
   kind: string;
   name: string;
   namespace: string;
+  dataRefIds: Set<string>;
+  neighbors: GraphNode[];
+  links: Link[];
 }
 
 interface Link {
@@ -16,13 +19,13 @@ interface Link {
 }
 
 interface GraphData {
-  nodes: Node[];
+  nodes: GraphNode[];
   links: Link[];
 }
 
 interface GraphVisualizationProps {
   data: string | null;
-  onNodeHover: (highlightedNodes: Set<any>) => void;
+  onNodeHover: (highlightedNodes: Set<GraphNode>) => void;
 }
 
 const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(({ data, onNodeHover }, ref) => {
@@ -52,41 +55,35 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
 
     try {
       const parsedData = JSON.parse(data);
-      const nodes = parsedData.Nodes.map((node: any) => ({
-        id: `${node.Kind}/${node.Name}`,
-        dataRefId: node.Id,
-        kind: node.Kind,
-        name: node.Name,
-      }));
-
-      const links = parsedData.Edges.map((edge: any) => ({
-        source: edge.From,
-        target: edge.To,
-        type: edge.Type
-      }));
-      // Add neighbors and links to nodes
-      //@ts-ignore
-      nodes.forEach(node => {
-        node.neighbors = [];
-        node.links = [];
-      });
-
-      //@ts-ignore
-      links.forEach(link => {
-        //@ts-ignore
-        const sourceNode = nodes.find(node => `${node.kind}/${node.name}` === link.source);
-        //@ts-ignore
-        const targetNode = nodes.find(node => `${node.kind}/${node.name}` === link.target);
-
-        if (sourceNode && targetNode) {
-          sourceNode.neighbors.push(targetNode);
-          targetNode.neighbors.push(sourceNode);
-          sourceNode.links.push(link);
-          targetNode.links.push(link);
+      const nodes = new Map<string, GraphNode>();
+      for (const node of parsedData.Nodes ?? []) {
+        const id = [node.Context, node.Kind, node.Namespace, node.Name].filter(Boolean).join('/');
+        const existing = nodes.get(id);
+        if (existing) {
+          existing.dataRefIds.add(node.Id);
+          continue;
         }
-      });
+        nodes.set(id, {
+          id, kind: node.Kind, name: node.Name, namespace: node.Namespace,
+          dataRefIds: new Set([node.Id]), neighbors: [], links: [],
+        });
+      }
 
-      return { nodes, links };
+      const links = new Map<string, Link>();
+      for (const edge of parsedData.Edges ?? []) {
+        const source = nodes.get(edge.From);
+        const target = nodes.get(edge.To);
+        const key = JSON.stringify([edge.From, edge.To, edge.Type]);
+        if (!source || !target || links.has(key)) continue;
+        const link = { source: edge.From, target: edge.To, type: edge.Type };
+        links.set(key, link);
+        source.neighbors.push(target);
+        target.neighbors.push(source);
+        source.links.push(link);
+        target.links.push(link);
+      }
+
+      return { nodes: Array.from(nodes.values()), links: Array.from(links.values()) };
     } catch (error) {
       console.error("Failed to parse graph data:", error);
       return { nodes: [], links: [] };
@@ -124,7 +121,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
 
   const handleNodeHover = useCallback((node: any) => {
     if (!isHighlightLocked) {
-      let newHighlightNodes;
+      let newHighlightNodes: Set<GraphNode>;
       if (node) {
         newHighlightNodes = new Set([node, ...(node.neighbors || [])]);
         setHighlightNodes(newHighlightNodes);
@@ -294,7 +291,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
 
     // Draw full label if highlighted
     if (highlightNodes.has(node)) {
-      const fullLabel = `(${node.kind}) ${node.name}`;
+      const fullLabel = node.id;
       const largerFontSize = 14 / globalScale;
       ctx.font = `${largerFontSize}px Sans-Serif`;
       const textWidth = ctx.measureText(fullLabel).width;

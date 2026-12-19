@@ -100,12 +100,21 @@ kubectl cypher --format yaml "MATCH (s:Service) RETURN s"
 kubectl cypher --dry-run "MATCH (p:Pod) SET p.metadata.labels.new='value' RETURN p"
 ```
 
+Use `--graph` to include the matched nodes and edges with the data.
+
+```bash
+kubectl cypher --graph "MATCH (s:Service)->(p:Pod) RETURN s.metadata.name, p.metadata.name" | jq '.Graph.Edges'
+```
+
+By default, stdout contains just the result data. With `--graph`, JSON contains `Data` and `Graph`. Errors go to stderr and the command exits with a nonzero status.
+
 ## Available Flags
 
 - `-n, --namespace string`: The namespace to query against (default "default")
 - `-A, --all-namespaces`: Query all namespaces
 - `--context string`: The kubeconfig context to use (defaults to the current context)
 - `--format string`: Output format (json or yaml) (default "json")
+- `--graph` includes the resource graph with the results
 - `--dry-run`: Enable dry-run mode for all operations
 - `--no-color`: Disable colored output
 - `-r, --raw-output`: Disable JSON output formatting

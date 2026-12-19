@@ -41,6 +41,16 @@ sidebar_position: 4
   (e.g. `IN prod, staging MATCH (p:Pod) RETURN p.metadata.name`); an explicit
   `IN` clause overrides `--context` for that query.
 
+## Running one query
+
+```bash
+cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.metadata.name, p.metadata.name'
+```
+
+By default, `query` prints just the projected data. Add `--graph` to return a JSON object with `Data` and `Graph`. Each edge has a `From`, `To` and `Type`. Resource keys include kind, namespace and name, for example `Pod/production/web-1`. Cluster-scoped objects omit namespace. Queries using `IN` prefix keys with the context name. To tell same-named rows apart in the data panel, return `metadata.namespace` too.
+
+Use `--format yaml` for YAML (lowercase keys) or `--raw-output` to turn off terminal highlighting. Piped JSON has no colors. A successful write without a return clause prints `{}`. A comments-only query produces no output. Invalid queries and execution errors go to stderr with a nonzero exit code. These options also work with `kubectl cypher`.
+
 ## Shell
 
 Cyphernetes comes with a shell that lets you interactively query the Kubernetes API using Cyphernetes.
@@ -78,7 +88,7 @@ Available shell commands:
 
 ### Graphs
 
-Cyphernetes can print the Kubernetes resource graph as an ASCII graph.
+The shell renders edges locally as ASCII. Resource names stay on your machine.
 To toggle printing the graph, use the `\g` command.
 To change the graph layout, use the `\gl` command.
 
@@ -180,7 +190,7 @@ The relationships.yaml file supports the following fields:
 
 - `kindA`, `kindB`: The Kubernetes resource kinds to relate (use plural form, e.g. "deployments" not "Deployment")
 - `relationship`: A unique identifier for this relationship type (conventionally UPPERCASE)
-- `matchCriteria`: List of criteria that must all match for the relationship to exist
+- `matchCriteria`: Alternative ways to establish a relationship. The first matching criterion wins
   - `fieldA`: JSONPath to field in kindA resource
   - `fieldB`: JSONPath to field in kindB resource  
   - `comparisonType`: One of:

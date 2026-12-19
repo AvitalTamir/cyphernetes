@@ -14,17 +14,13 @@ type executionState struct {
 	matchNodes  []*NodePattern
 	namespace   string
 	dryRun      bool
-	graphNodes  map[string]bool
-	graphEdges  map[string]bool
-	hasPatterns bool
+	rows        []matchRow
 }
 
 func newExecutionState() *executionState {
 	return &executionState{
 		resultMap:   make(map[string]interface{}),
 		resultCache: make(map[string]interface{}),
-		graphNodes:  make(map[string]bool),
-		graphEdges:  make(map[string]bool),
 	}
 }
 
@@ -68,27 +64,6 @@ func (s *executionState) copyCachedResources(cacheKey, resultKey string) bool {
 	}
 	s.resultMap[resultKey] = resources
 	return true
-}
-
-func (s *executionState) setResourcesIfMoreSelective(key string, resources []map[string]interface{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	current, ok := resourcesFromValue(s.resultMap[key])
-	if !ok || len(current) > len(resources) {
-		s.resultMap[key] = resources
-	}
-}
-
-func (s *executionState) markPatternRows() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.hasPatterns = true
-}
-
-func (s *executionState) hasPatternRows() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.hasPatterns
 }
 
 func resourcesFromValue(value interface{}) ([]map[string]interface{}, bool) {

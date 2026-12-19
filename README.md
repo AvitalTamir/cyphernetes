@@ -8,27 +8,31 @@
 <img width="1440" alt="Cyphernetes Web UI" src="https://github.com/user-attachments/assets/ccbfc41f-ba52-4a65-8f88-f8991c74b90c" />
 <br /><br /><br /><br />
 
-Cyphernetes turns this: 😣
+# Cyphernetes
+
+Which workloads sit behind an Ingress? Follow the path from the Ingress to its Service and the Deployments whose Pod templates match the Service selector.
+
 ```bash
-# Delete all pods that are not running
-
-kubectl get pods --all-namespaces --field-selector 'status.phase!=Running' \
--o 'custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name' \
---no-headers | xargs -L1 -I {} bash -c 'set -- {}; kubectl delete pod $2 -n $1'
+cyphernetes query -n production --graph '
+  MATCH (i:Ingress)->(s:Service)->(d:Deployment)
+  RETURN i.metadata.name, s.metadata.name, d.metadata.name'
 ```
 
-Into this: 🤩 
-```graphql
-// Do the same thing!
+The JSON result includes the data and the connections between resources. This shows the configured relationships. To check which Pods are actually serving traffic, inspect endpoint readiness too.
 
-MATCH (p:Pod)
-WHERE p.status.phase != "Running"
-DELETE p;
+Find Services that select no Pods across namespaces:
+
+```bash
+cyphernetes query -A '
+  MATCH (s:Service) WHERE NOT (s)->(:Pod)
+  RETURN s.metadata.namespace, s.metadata.name'
 ```
+
+A Service without a selector can appear here by design. Both queries only read resources. Use `--dry-run` to preview writes.
 
 📚 **Documentation**
 
-For comprehensive documentation, visit our official documentation site at [https://cyphernet.es/docs](https://cyphernet.es).
+See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
 
 ## How?
 
@@ -170,8 +174,6 @@ Cyphernetes is open-sourced under the Apache 2.0 license. See the [LICENSE](LICE
 ## Acknowledgments
 
 * Thanks to [Neo4j](https://neo4j.com/) for the inspiration behind the query language.
-* Thanks to [ggerganov](https://github.com/ggerganov) for the [dot-to-ascii](https://github.com/ggerganov/dot-to-ascii) project - it's the webserver that serves the ASCII art on [https://ascii.cyphernet.es](https://ascii.cyphernet.es) in case you want to host your own.
-* Thanks to [shlomif](https://github.com/shlomif) for the [graph-easy](https://github.com/shlomif/graph-easy) project - it's the package that actually converts the dot graphs into ASCII art used by dot-to-ascii.
 * Thanks [anthonybrice](https://github.com/anthonybrice) and [chenrui333](https://github.com/chenrui333) for getting us into Homebrew.
 
 ## Authors

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,90 +9,6 @@ import (
 	"github.com/AvitalTamir/jsonpath"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
-
-func getResourcesFromMap(filteredResults map[string][]map[string]interface{}, key string, state *executionState) []map[string]interface{} {
-	if filtered, ok := filteredResults[key]; ok {
-		return filtered
-	}
-
-	if resources, ok := state.getResources(key); ok {
-		return resources
-	}
-	return nil
-}
-
-func (q *QueryExecutor) processNodes(c *MatchClause, results *QueryResult, state *executionState) error {
-	debugLog("Processing nodes, current graph nodes: %+v\n", results.Graph.Nodes)
-
-	// Track seen nodes for deduplication
-	seenNodes := make(map[string]bool)
-	for _, existingNode := range results.Graph.Nodes {
-		nodeKey := fmt.Sprintf("%s/%s", existingNode.Kind, existingNode.Name)
-		seenNodes[nodeKey] = true
-	}
-
-	for _, node := range c.Nodes {
-		if node.ResourceProperties.Kind == "" {
-			// Try to resolve the kind using relationships
-			potentialKinds, err := FindPotentialKindsIntersection(c.Relationships, q.provider)
-			if err != nil {
-				return fmt.Errorf("unable to determine kind for node '%s' - no relationships found", node.ResourceProperties.Name)
-			}
-			if len(potentialKinds) == 0 {
-				return fmt.Errorf("unable to determine kind for node '%s' - no relationships found", node.ResourceProperties.Name)
-			}
-			if len(potentialKinds) > 1 {
-				return fmt.Errorf("ambiguous kind for node '%s' - possible kinds: %v", node.ResourceProperties.Name, potentialKinds)
-			}
-			node.ResourceProperties.Kind = potentialKinds[0]
-		}
-
-		if _, ok := state.getResources(node.ResourceProperties.Name); !ok {
-			err := getNodeResources(node, q, c.ExtraFilters, state)
-			if err != nil {
-				return fmt.Errorf("error getting node resources >> %s", err)
-			}
-		}
-		resources, ok := state.getResources(node.ResourceProperties.Name)
-		if !ok {
-			return fmt.Errorf("node %s resources were not loaded", node.ResourceProperties.Name)
-		}
-		for _, resource := range resources {
-			metadata, err := getResourceMetadata(resource)
-			if err != nil {
-				return fmt.Errorf("error reading resource metadata for node %s: %w", node.ResourceProperties.Name, err)
-			}
-			kind, err := getResourceKind(resource)
-			if err != nil {
-				return fmt.Errorf("error reading resource kind for node %s: %w", node.ResourceProperties.Name, err)
-			}
-			name, err := getResourceName(metadata)
-			if err != nil {
-				return fmt.Errorf("error reading resource name for node %s: %w", node.ResourceProperties.Name, err)
-			}
-			newNode := Node{
-				Id:   node.ResourceProperties.Name,
-				Kind: kind,
-				Name: name,
-			}
-			if newNode.Kind != "Namespace" {
-				newNode.Namespace = getNamespaceName(metadata)
-			}
-
-			// Check if we've seen this node before
-			nodeKey := fmt.Sprintf("%s/%s/%s", newNode.Kind, newNode.Namespace, newNode.Name)
-			if !seenNodes[nodeKey] {
-				seenNodes[nodeKey] = true
-				debugLog("Adding new unique node from processNodes: %+v with key: %s\n", newNode, nodeKey)
-				results.Graph.Nodes = append(results.Graph.Nodes, newNode)
-			} else {
-				debugLog("Skipping duplicate node in processNodes: %+v with key: %s\n", newNode, nodeKey)
-			}
-		}
-	}
-	debugLog("After processNodes, graph nodes: %+v\n", results.Graph.Nodes)
-	return nil
-}
 
 func (q *QueryExecutor) findGVR(kind string) (schema.GroupVersionResource, error) {
 	return tryResolveGVR(q.provider, kind)
@@ -185,8 +100,6 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 			return fmt.Errorf("provider returned %T for %s, expected []map[string]interface{}", resources, n.ResourceProperties.Kind)
 		}
 		var filtered []map[string]interface{}
-
-		var subMatches []*SubMatch
 
 		// Process each resource
 		for _, resource := range resourceList {
@@ -285,8 +198,6 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 							break
 						}
 					}
-				} else if extraFilter.Type == "SubMatch" {
-					subMatches = append(subMatches, extraFilter.SubMatch)
 				}
 			}
 
@@ -295,33 +206,30 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 			}
 		}
 
-		for _, subMatch := range subMatches {
-			if subMatch.ReferenceNodeName != n.ResourceProperties.Name {
+		// Evaluate each pattern once, using the already filtered reference objects.
+		for _, filter := range extraFilters {
+			sub := filter.SubMatch
+			if sub == nil || sub.ReferenceNodeName != n.ResourceProperties.Name || len(filtered) == 0 {
 				continue
 			}
-
-			// for each submatch, run checkSubMatch
-			subMatchResults, err := q.checkSubMatch(subMatch, n.ResourceProperties.Name, state)
+			subState := newExecutionState()
+			subState.namespace = state.namespace
+			subState.setResources(sub.ReferenceNodeName, filtered)
+			matched, err := q.checkSubMatch(sub, sub.ReferenceNodeName, subState)
 			if err != nil {
-				return fmt.Errorf("error checking submatch: %v", err)
+				return fmt.Errorf("error checking submatch: %w", err)
 			}
-
-			// find the delta between subMatchResults and filtered
-			// if subMatch.IsNegated, discard the delta
-			// if not negated, keep the delta
-			var newFiltered []map[string]interface{}
-			// Get matched resources for this node if they exist
-			matchedResources, hasMatches := subMatchResults["_ref_"+n.ResourceProperties.Name]
-
+			var keep []map[string]interface{}
 			for _, resource := range filtered {
-				isMatch := hasMatches && isResourceInList(resource, matchedResources)
-				// For negated patterns, keep resources that DON'T match
-				// For non-negated patterns, keep resources that DO match
-				if isMatch != subMatch.IsNegated {
-					newFiltered = append(newFiltered, resource)
+				node, err := resourceNode(sub.ReferenceNodeName, resource)
+				if err != nil {
+					return err
+				}
+				if matched[node] != sub.IsNegated {
+					keep = append(keep, resource)
 				}
 			}
-			filtered = newFiltered
+			filtered = keep
 		}
 
 		state.cacheResources(cacheKey, n.ResourceProperties.Name, filtered)
@@ -379,110 +287,18 @@ func compareValues(resourceValue, filterValue interface{}, operator string) bool
 	return false
 }
 
-func (q *QueryExecutor) checkSubMatch(subMatch *SubMatch, referenceNodeName string, state *executionState) (map[string][]map[string]interface{}, error) {
-	subMatch = cloneSubMatch(subMatch)
-	subState := newExecutionState()
-	subState.namespace = state.namespace
-
-	// Create temporary results and filtered results maps
-	tempResults := QueryResult{
-		Data: make(map[string]interface{}),
+func (q *QueryExecutor) checkSubMatch(sub *SubMatch, ref string, state *executionState) (map[Node]bool, error) {
+	sub = cloneSubMatch(sub)
+	if err := q.match(&MatchClause{Nodes: sub.Nodes, Relationships: sub.Relationships}, state); err != nil {
+		return nil, err
 	}
-	filteredResults := make(map[string][]map[string]interface{})
-
-	for _, node := range subMatch.Nodes {
-		if node.ResourceProperties.Name == referenceNodeName {
-			node.ResourceProperties.Name = "_ref_" + node.ResourceProperties.Name
-			break
+	matched := make(map[Node]bool)
+	for _, row := range state.rows {
+		if binding := row.nodes[ref]; binding != nil {
+			matched[binding.Node] = true
 		}
 	}
-
-	// also rename this node in the relationships
-	for _, rel := range subMatch.Relationships {
-		if rel.LeftNode.ResourceProperties.Name == referenceNodeName {
-			rel.LeftNode.ResourceProperties.Name = "_ref_" + rel.LeftNode.ResourceProperties.Name
-		}
-		if rel.RightNode.ResourceProperties.Name == referenceNodeName {
-			rel.RightNode.ResourceProperties.Name = "_ref_" + rel.RightNode.ResourceProperties.Name
-		}
-	}
-
-	// Create a match clause for relationship processing
-	matchClause := &MatchClause{
-		Nodes:         subMatch.Nodes,
-		Relationships: subMatch.Relationships,
-	}
-
-	// Get resources for the reference node first
-	for _, node := range matchClause.Nodes {
-		if node.ResourceProperties.Name == "_ref_"+subMatch.ReferenceNodeName {
-			err := getNodeResources(node, q, nil, subState)
-			if err != nil {
-				return nil, err
-			}
-			// Initialize filteredResults and resultMap with the reference node's resources
-			filteredResults[node.ResourceProperties.Name] = getResourcesFromMap(filteredResults, node.ResourceProperties.Name, subState)
-			break
-		}
-	}
-
-	// Process each relationship in the pattern, with multiple passes if needed
-	for i := 0; i < len(matchClause.Relationships)*2; i++ {
-		filteringOccurred := false
-
-		for _, rel := range matchClause.Relationships {
-			// Get resources for nodes that aren't the reference node
-			if rel.LeftNode.ResourceProperties.Name != "_ref_"+subMatch.ReferenceNodeName {
-				err := getNodeResources(rel.LeftNode, q, nil, subState)
-				if err != nil {
-					return nil, err
-				}
-			}
-			if rel.RightNode.ResourceProperties.Name != "_ref_"+subMatch.ReferenceNodeName {
-				err := getNodeResources(rel.RightNode, q, nil, subState)
-				if err != nil {
-					return nil, err
-				}
-			}
-
-			// Process the relationship and update filteredResults
-			filtered, err := q.processRelationship(rel, matchClause, &tempResults, filteredResults, subState)
-			if err != nil {
-				return nil, err
-			}
-			filteringOccurred = filteringOccurred || filtered
-
-			// Check if either side of the relationship has no results
-			leftResults := filteredResults[rel.LeftNode.ResourceProperties.Name]
-			rightResults := filteredResults[rel.RightNode.ResourceProperties.Name]
-			if len(leftResults) == 0 || len(rightResults) == 0 {
-				// If any part of the chain has no results, the entire pattern doesn't match
-				return make(map[string][]map[string]interface{}), nil
-			}
-		}
-
-		if !filteringOccurred {
-			break
-		}
-
-		// Update resultMap with filtered results for the next pass
-		for k, v := range filteredResults {
-			subState.setResources(k, v)
-		}
-	}
-
-	return filteredResults, nil
-}
-
-func isResourceInList(resource map[string]interface{}, matchedResources []map[string]interface{}) bool {
-	resourceJSON, _ := json.Marshal(resource)
-	for _, matchedResource := range matchedResources {
-		matchedJSON, _ := json.Marshal(matchedResource)
-		if string(resourceJSON) == string(matchedJSON) {
-			return true
-		}
-	}
-	return false
+	return matched, nil
 }
 
 func extractKindFromSchemaName(schemaName string) string {

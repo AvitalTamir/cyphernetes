@@ -297,7 +297,7 @@ var relationshipRules = []RelationshipRule{
 		Relationship: ServiceExposeDeployment,
 		MatchCriteria: []MatchCriterion{
 			{
-				FieldA: "$.spec.selector.matchLabels",
+				FieldA: "$.spec.template.metadata.labels",
 				FieldB: "$.spec.selector",
 				DefaultProps: []DefaultProp{
 					{

@@ -2,140 +2,104 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"flag"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/avitaltamir/cyphernetes/pkg/core"
-	"github.com/avitaltamir/cyphernetes/pkg/provider"
 )
 
-// MockQueryExecutor implements the QueryExecutor interface
-type MockQueryExecutor struct {
-	ExecuteFunc func(expr *core.Expression, namespace string) (core.QueryResult, error)
-}
-
-func (m *MockQueryExecutor) Execute(expr *core.Expression, namespace string) (core.QueryResult, error) {
-	return m.ExecuteFunc(expr, namespace)
-}
-
-func (m *MockQueryExecutor) Provider() provider.Provider {
-	return &MockProvider{}
-}
-
-// Add a mock provider
-type MockProvider struct {
-	provider.Provider
-}
-
 func TestRunQuery(t *testing.T) {
-	// Store original functions to restore later
-	originalParseQuery := parseQuery
-	originalNewQueryExecutor := newQueryExecutor
-
-	tests := []struct {
-		name            string
-		args            []string
-		setup           func()
-		wantOut         string
-		mockParseQuery  func(string) (*core.Expression, error)
-		mockExecute     func(*core.Expression, string) (core.QueryResult, error)
-		mockNewExecutor func(provider.Provider) (*core.QueryExecutor, error)
-	}{
-		{
-			name: "New executor error",
-			args: []string{"match (p:pods)"},
-			mockNewExecutor: func(p provider.Provider) (*core.QueryExecutor, error) {
-				return nil, fmt.Errorf("executor error")
-			},
-			wantOut: "Error creating query executor:  executor error\n",
-		},
-		{
-			name: "Successful query",
-			args: []string{"MATCH (n:Pod)"},
-			mockParseQuery: func(query string) (*core.Expression, error) {
-				return &core.Expression{}, nil
-			},
-			mockExecute: func(expr *core.Expression, namespace string) (core.QueryResult, error) {
-				return core.QueryResult{
-					Data: map[string]interface{}{
-						"test": "data",
-					},
-				}, nil
-			},
-			wantOut: `{
-  "test": "data"
-}
-`,
-		},
-		{
-			name: "Successful query in YAML format",
-			args: []string{"MATCH (n:Pod)"},
-			mockParseQuery: func(query string) (*core.Expression, error) {
-				return &core.Expression{}, nil
-			},
-			mockExecute: func(expr *core.Expression, namespace string) (core.QueryResult, error) {
-				core.OutputFormat = "yaml"
-				return core.QueryResult{
-					Data: map[string]interface{}{
-						"test": "data",
-					},
-				}, nil
-			},
-			wantOut: "test: data\n\n",
-		},
-		{
-			name: "Parse query error",
-			args: []string{"INVALID QUERY"},
-			mockParseQuery: func(query string) (*core.Expression, error) {
-				return nil, fmt.Errorf("parse error")
-			},
-			wantOut: "Error parsing query:  parse error\n",
-		},
-		{
-			name: "Execute error",
-			args: []string{"MATCH (n:Pod)"},
-			mockParseQuery: func(query string) (*core.Expression, error) {
-				return &core.Expression{}, nil
-			},
-			mockExecute: func(expr *core.Expression, namespace string) (core.QueryResult, error) {
-				return core.QueryResult{}, fmt.Errorf("execution error")
-			},
-			wantOut: "Error executing query:  execution error\n",
-		},
+	if os.Getenv("TEST_RUN_QUERY") == "1" {
+		os.Args = append([]string{"cyphernetes", "query", "--context", "fake"}, flag.Args()...)
+		main()
+		os.Exit(0)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.setup != nil {
-				tt.setup()
+	// Exercise the actual command, including discovery, without a cluster.
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api":
+			fmt.Fprint(w, `{"versions":["v1"]}`)
+		case "/apis":
+			fmt.Fprint(w, `{"groups":[]}`)
+		case "/api/v1":
+			fmt.Fprint(w, `{"groupVersion":"v1","resources":[{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]},{"name":"services","kind":"Service","namespaced":true,"verbs":["list"]}]}`)
+		case "/openapi/v3":
+			fmt.Fprint(w, `{"paths":{}}`)
+		case "/api/v1/namespaces/default/services":
+			fmt.Fprint(w, `{"kind":"ServiceList","apiVersion":"v1","items":[{"kind":"Service","apiVersion":"v1","metadata":{"name":"www","namespace":"default"},"spec":{"selector":{"app":"shop"}}}]}`)
+		case "/api/v1/namespaces/default/pods":
+			fmt.Fprint(w, `{"kind":"PodList","apiVersion":"v1","items":[{"kind":"Pod","apiVersion":"v1","metadata":{"name":"web","namespace":"default","labels":{"app":"shop"}}}]}`)
+		case "/api/v1/namespaces/default/pods/web":
+			if r.Method != http.MethodPatch || r.URL.Query().Get("dryRun") != "All" {
+				t.Errorf("expected dry-run patch, got %s %s", r.Method, r.URL)
 			}
+			fmt.Fprint(w, `{"kind":"Pod","apiVersion":"v1","metadata":{"name":"web","namespace":"default"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer api.Close()
+	home := t.TempDir()
+	path := filepath.Join(home, "config")
+	config := fmt.Sprintf(`apiVersion: v1
+kind: Config
+clusters:
+- name: fake
+  cluster:
+    server: %s
+contexts:
+- name: fake
+  context:
+    cluster: fake
+`, api.URL)
+	if err := os.WriteFile(path, []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
 
-			// Set up mocks for this test
-			if tt.mockParseQuery != nil {
-				parseQuery = tt.mockParseQuery
+	const query = "MATCH (p:Pod) RETURN p.metadata.name"
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		want    string
+		wantErr string
+	}{
+		{"json", []string{query}, `"p"`, ""},
+		{"yaml", []string{"--format", "yaml", query}, "name: web", ""},
+		{"graph", []string{"--graph", "MATCH (s:Service)->(p:Pod) RETURN p.metadata.name"}, `"SERVICE_EXPOSE_POD"`, ""},
+		{"dry run", []string{"--dry-run", `MATCH (p:Pod) SET p.metadata.labels.track = "demo" RETURN p.metadata.name`}, `"p"`, ""},
+		{"comment", []string{"// ignored\n/* also ignored */"}, "", ""},
+		{"provider", []string{"--context", "missing", query}, "", "creating provider"},
+		{"parse", []string{"BAD QUERY"}, "", "parse error"},
+		{"execution", []string{"MATCH (p:Nonexistent) RETURN p"}, "", "executing query"},
+		{"invalid format", []string{"--format", "bad", query}, "", "invalid value for --format"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestRunQuery$", "--"}, tc.args...)...)
+			cmd.Env = append(os.Environ(), "TEST_RUN_QUERY=1", "KUBECONFIG="+path, "HOME="+home)
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+			if (err != nil) != (tc.wantErr != "") || !strings.Contains(stderr.String(), tc.wantErr) {
+				t.Fatalf("exit %v, stderr %q", err, stderr.String())
 			}
-			if tt.mockNewExecutor != nil {
-				newQueryExecutor = tt.mockNewExecutor
+			got := stdout.String()
+			if (tc.want == "" && got != "") || !strings.Contains(got, tc.want) {
+				t.Fatalf("stdout %q, want %q", got, tc.want)
 			}
-			if tt.mockExecute != nil {
-				newQueryExecutor = func(p provider.Provider) (*core.QueryExecutor, error) {
-					return &core.QueryExecutor{}, nil
-				}
-				executeMethod = func(_ *core.QueryExecutor, expr *core.Expression, namespace string, _ ...core.ExecuteOption) (core.QueryResult, error) {
-					return tt.mockExecute(expr, namespace)
-				}
+			if got != "" && tc.name != "yaml" && !json.Valid(stdout.Bytes()) {
+				t.Fatalf("invalid JSON %q", got)
 			}
-
-			out := &bytes.Buffer{}
-			runQuery(tt.args, out)
-
-			if got := out.String(); got != tt.wantOut {
-				t.Errorf("unexpected output:\ngot:\n%s\nwant:\n%s", got, tt.wantOut)
+			if tc.name == "json" && strings.Contains(got, `"Graph"`) {
+				t.Fatal("graph must be opt-in")
 			}
-
-			// Reset mocks after test
-			parseQuery = originalParseQuery
-			newQueryExecutor = originalNewQueryExecutor
 		})
 	}
 }

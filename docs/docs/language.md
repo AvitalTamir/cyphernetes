@@ -788,7 +788,10 @@ OFFSET 10
 
 ### Relationship Pattern Ordering
 
-Ordering also works with relationship patterns:
+Ordering and pagination apply to matching paths. If a Service selects two Pods, the two paths count separately. Each variable's data lists a shared resource once. Use `--graph` to see which resources belong together. The graph keeps intermediate nodes even if you leave them out of `RETURN`. A page with `LIMIT 0` is empty.
+
+Service selectors use Pod labels or a workload's Pod template labels in the same namespace. An owner reference with a UID must match the owner's UID when available. An explicit reference namespace, such as a webhook Service namespace, takes precedence over the source namespace.
+
 
 ```graphql
 // Find deployment->pod relationships, ordered by pod name

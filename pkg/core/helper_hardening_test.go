@@ -90,61 +90,17 @@ func TestCacheExecutorAndMultiContextHelpers(t *testing.T) {
 	}
 	assertFirstValue(t, result, "east_p", "podName", "pod-a")
 	assertFirstValue(t, result, "west_p", "podName", "pod-a")
-}
 
-func TestPrefixVariablesCoversAllClauseTypes(t *testing.T) {
-	ast := &Expression{
-		Contexts: []string{"ctx"},
-		Clauses: []Clause{
-			&MatchClause{
-				Nodes: []*NodePattern{
-					nodePattern("p", "Pod", nil),
-					nodePattern("s", "Service", nil),
-				},
-				Relationships: []*Relationship{{
-					Direction: Right,
-					LeftNode:  nodePattern("p", "Pod", nil),
-					RightNode: nodePattern("s", "Service", nil),
-				}},
-				ExtraFilters: []*Filter{{
-					Type:         "KeyValuePair",
-					KeyValuePair: &KeyValuePair{Key: "p.metadata.name", Value: "pod-a", Operator: "="},
-				}},
-			},
-			&ReturnClause{Items: []*ReturnItem{{JsonPath: "p.metadata.name", Alias: "podName"}}},
-			&SetClause{KeyValuePairs: []*KeyValuePair{{Key: "p.metadata.labels.team", Value: "core"}}},
-			&DeleteClause{NodeIds: []string{"p"}},
-			&CreateClause{
-				Nodes: []*NodePattern{nodePattern("n", "Service", nil)},
-				Relationships: []*Relationship{{
-					Direction: Right,
-					LeftNode:  nodePattern("n", "Service", nil),
-					RightNode: nodePattern("p", "Pod", nil),
-				}},
-			},
-		},
+	ast, err = ParseQuery("IN east,west MATCH (s:Service)->(p:Pod) WHERE (p)->(:Service) RETURN p.metadata.name ORDER BY p.metadata.name DESC LIMIT 1")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	modified := prefixVariables(ast, "ctx")
-	match := modified.Clauses[0].(*MatchClause)
-	if match.Nodes[0].ResourceProperties.Name != "ctx_p" ||
-		match.Relationships[0].LeftNode.ResourceProperties.Name != "ctx_p" ||
-		match.ExtraFilters[0].KeyValuePair.Key != "ctx_p.metadata.name" {
-		t.Fatalf("match clause was not prefixed: %#v", match)
+	result, err = executor.Execute(ast, "default")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if modified.Clauses[1].(*ReturnClause).Items[0].JsonPath != "ctx_p.metadata.name" {
-		t.Fatalf("return clause was not prefixed: %#v", modified.Clauses[1])
-	}
-	if modified.Clauses[2].(*SetClause).KeyValuePairs[0].Key != "ctx_p.metadata.labels.team" {
-		t.Fatalf("set clause was not prefixed: %#v", modified.Clauses[2])
-	}
-	if modified.Clauses[3].(*DeleteClause).NodeIds[0] != "ctx_p" {
-		t.Fatalf("delete clause was not prefixed: %#v", modified.Clauses[3])
-	}
-	create := modified.Clauses[4].(*CreateClause)
-	if create.Nodes[0].ResourceProperties.Name != "ctx_n" ||
-		create.Relationships[0].RightNode.ResourceProperties.Name != "ctx_p" {
-		t.Fatalf("create clause was not prefixed: %#v", create)
+	if len(result.Graph.Edges) != 2 || result.Graph.Edges[0].From != "east/Pod/default/pod-b" || result.Graph.Edges[1].From != "west/Pod/default/pod-b" {
+		t.Fatalf("expected separate paged graphs for each context: %v", result.Graph)
 	}
 }
 
@@ -355,11 +311,14 @@ func TestRelationshipStateAndComparisonHelpers(t *testing.T) {
 		t.Fatalf("unexpected relationships: %#v", gotRelationships)
 	}
 
-	if !containsResource([]map[string]interface{}{testPod("pod-a", "default", "a", 1)}, testPod("pod-a", "default", "b", 1)) {
-		t.Fatal("expected containsResource to match by name and namespace")
+	first, _ := resourceNode("a", testPod("pod-a", "default", "a", 1))
+	same, _ := resourceNode("b", testPod("pod-a", "default", "b", 1))
+	other, _ := resourceNode("a", testPod("pod-a", "other", "a", 1))
+	if first.Key() != same.Key() || first.Key() == other.Key() {
+		t.Fatal("expected graph identity to use namespace and name, independent of labels and aliases")
 	}
-	if containsResource([]map[string]interface{}{{"kind": "Pod"}}, testPod("pod-a", "default", "a", 1)) {
-		t.Fatal("did not expect malformed resource to match")
+	if _, err := resourceNode("a", map[string]interface{}{"kind": "Pod"}); err == nil {
+		t.Fatal("expected malformed resource to fail")
 	}
 }
 
@@ -448,9 +407,6 @@ func TestStateAggregateFilterAndUtilityHelpers(t *testing.T) {
 		}
 	}
 
-	if !isResourceInList(testPod("pod-a", "default", "a", 1), pods) {
-		t.Fatal("expected resource to be found in list")
-	}
 	if extractKindFromSchemaName("io.k8s.api.core.v1.Pod") != "Pod" || extractKindFromSchemaName("") != "" {
 		t.Fatal("unexpected schema kind extraction")
 	}

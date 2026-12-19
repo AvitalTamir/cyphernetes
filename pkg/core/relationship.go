@@ -41,78 +41,35 @@ func findRuleByRelationshipType(relType RelationshipType) (RelationshipRule, err
 	return RelationshipRule{}, fmt.Errorf("no rule found for relationship type: %s", relType)
 }
 
-func applyRelationshipRule(resourcesA, resourcesB []map[string]interface{}, rule RelationshipRule, direction Direction) map[string]interface{} {
-	var matchedResourcesA []map[string]interface{}
-	var matchedResourcesB []map[string]interface{}
-
-	for _, resourceA := range resourcesA {
-		for _, resourceB := range resourcesB {
-			matched := false
-			for _, criterion := range rule.MatchCriteria {
-				if matchByCriterion(resourceA, resourceB, criterion) {
-					matched = true
-					break
-				}
-			}
-
-			if matched {
-				if !containsResource(matchedResourcesA, resourceA) {
-					matchedResourcesA = append(matchedResourcesA, resourceA)
-				}
-				if !containsResource(matchedResourcesB, resourceB) {
-					matchedResourcesB = append(matchedResourcesB, resourceB)
-				}
-			}
-		}
-	}
-
-	if direction == Left {
-		return map[string]interface{}{
-			"right": matchedResourcesA,
-			"left":  matchedResourcesB,
-		}
-	} else {
-		return map[string]interface{}{
-			"right": matchedResourcesB,
-			"left":  matchedResourcesA,
-		}
-	}
+type relationshipPair struct {
+	Left, Right map[string]interface{}
+	Criterion   MatchCriterion
 }
 
-func containsResource(resources []map[string]interface{}, resource map[string]interface{}) bool {
-	metadata1, ok1 := resource["metadata"].(map[string]interface{})
-	if !ok1 {
-		return false
+// Keep the original endpoints together. A resource can participate in many matches.
+func matchRelationshipPairs(resourcesA, resourcesB []map[string]interface{}, rule RelationshipRule, direction Direction) []relationshipPair {
+	if len(resourcesA) == 0 || len(resourcesB) == 0 {
+		return nil
 	}
-	name1, ok1 := metadata1["name"].(string)
-	if !ok1 {
-		return false
-	}
-
-	// Get namespace for the resource being checked
-	ns1, _ := metadata1["namespace"].(string)
-	// If no namespace is set, treat as empty string (cluster-scoped or default)
-
-	for _, res := range resources {
-		metadata2, ok2 := res["metadata"].(map[string]interface{})
-		if !ok2 {
-			continue
-		}
-		name2, ok2 := metadata2["name"].(string)
-		if !ok2 {
-			continue
-		}
-
-		// Get namespace for the resource in the list
-		ns2, _ := metadata2["namespace"].(string)
-		// If no namespace is set, treat as empty string (cluster-scoped or default)
-
-		// Resources are considered the same if both name AND namespace match
-		if name1 == name2 && ns1 == ns2 {
-			return true
+	a := prepareRelationshipResources(resourcesA, rule.MatchCriteria, true)
+	b := prepareRelationshipResources(resourcesB, rule.MatchCriteria, false)
+	var pairs []relationshipPair
+	for _, source := range a {
+		for _, target := range b {
+			for i, criterion := range rule.MatchCriteria {
+				if !matchRelationshipFields(source, target, criterion, i) {
+					continue
+				}
+				pair := relationshipPair{Left: source.object, Right: target.object, Criterion: criterion}
+				if direction == Left {
+					pair.Left, pair.Right = pair.Right, pair.Left
+				}
+				pairs = append(pairs, pair)
+				break
+			}
 		}
 	}
-	return false
+	return pairs
 }
 
 func InitializeRelationships(resourceSpecs map[string][]string, provider provider.Provider) {
@@ -706,222 +663,36 @@ func consolidateMatchingRules(rules []RelationshipRule, provider provider.Provid
 	return consolidated
 }
 
-func (q *QueryExecutor) processRelationship(rel *Relationship, c *MatchClause, results *QueryResult, filteredResults map[string][]map[string]interface{}, state *executionState) (bool, error) {
-	debugLog("Processing relationship: %+v\n", rel)
-
-	// Determine relationship type and fetch related resources
-	var relType RelationshipType
-
-	// Resolve kinds if needed
-	if rel.LeftNode.ResourceProperties.Kind == "" || rel.RightNode.ResourceProperties.Kind == "" {
-		// Try to resolve the kind using relationships
-		potentialKinds, err := FindPotentialKindsIntersection(c.Relationships, q.provider)
-		if err != nil {
-			return false, fmt.Errorf("unable to determine kind for nodes in relationship >> %s", err)
-		}
-		if len(potentialKinds) == 0 {
-			return false, fmt.Errorf("unable to determine kind for nodes in relationship")
-		}
-		if len(potentialKinds) > 1 {
-			// Instead of expanding the query here, we'll let rewriteQueryForKindlessNodes handle it
-			return false, &QueryExpandedError{ExpandedQuery: "needs_rewrite"}
-		}
-		if rel.LeftNode.ResourceProperties.Kind == "" {
-			rel.LeftNode.ResourceProperties.Kind = potentialKinds[0]
-		}
-		if rel.RightNode.ResourceProperties.Kind == "" {
-			rel.RightNode.ResourceProperties.Kind = potentialKinds[0]
-		}
-	}
-
-	leftKind, err := q.findGVR(rel.LeftNode.ResourceProperties.Kind)
+func (q *QueryExecutor) matchRelationship(rel *Relationship, state *executionState) ([]relationshipPair, RelationshipType, error) {
+	left, right := rel.LeftNode.ResourceProperties, rel.RightNode.ResourceProperties
+	a, err := q.findGVR(left.Kind)
 	if err != nil {
-		return false, fmt.Errorf("error finding API resource >> %s", err)
+		return nil, "", err
 	}
-	rightKind, err := q.findGVR(rel.RightNode.ResourceProperties.Kind)
+	b, err := q.findGVR(right.Kind)
 	if err != nil {
-		return false, fmt.Errorf("error finding API resource >> %s", err)
+		return nil, "", err
 	}
-
-	// Namespace special case (handled first)
-	if rightKind.Resource == "namespaces" || leftKind.Resource == "namespaces" {
-		relType = NamespaceHasResource
-	}
-
-	// Find all possible rules between these kinds
-	var selectedRule *RelationshipRule
-	if relType == "" {
-		matchingRules := findRelationshipRulesBetweenKinds(leftKind.Resource, rightKind.Resource)
-
-		if len(matchingRules) == 0 {
-			// No relationship type found, error out
-			return false, fmt.Errorf("relationship type not found between %s and %s", leftKind.Resource, rightKind.Resource)
-		}
-
-		// Check if we have multiple rules to consolidate
-		if len(matchingRules) > 1 {
-			// Consolidate criteria from related rules
-			consolidatedRule := consolidateMatchingRules(matchingRules, q.provider)
-			// Use the consolidated rule's relationship type
-			relType = consolidatedRule.Relationship
-			selectedRule = &consolidatedRule
-		} else {
-			// Just one rule, use its relationship type
-			relType = matchingRules[0].Relationship
-			ruleCopy := matchingRules[0]
-			selectedRule = &ruleCopy
-		}
-
-		debugLog("Selected relationship type %s from %d possible rules between %s and %s",
-			relType, len(matchingRules), leftKind.Resource, rightKind.Resource)
-	}
-
 	var rule RelationshipRule
-	if selectedRule != nil {
-		rule = *selectedRule
+	if a.Resource == "namespaces" || b.Resource == "namespaces" {
+		rule, err = findRuleByRelationshipType(NamespaceHasResource)
+		if err != nil {
+			return nil, "", err
+		}
 	} else {
-		var err error
-		rule, err = findRuleByRelationshipType(relType)
-		if err != nil {
-			return false, fmt.Errorf("error determining relationship type >> %s", err)
+		rules := findRelationshipRulesBetweenKinds(a.Resource, b.Resource)
+		if len(rules) == 0 {
+			return nil, "", fmt.Errorf("relationship type not found between %s and %s", a.Resource, b.Resource)
 		}
+		rule = consolidateMatchingRules(rules, q.provider)
 	}
 
-	// Fetch and process related resources
-	for _, node := range c.Nodes {
-		if node.ResourceProperties.Name == rel.LeftNode.ResourceProperties.Name || node.ResourceProperties.Name == rel.RightNode.ResourceProperties.Name {
-			if results.Data[node.ResourceProperties.Name] == nil {
-				err := getNodeResources(node, q, c.ExtraFilters, state)
-				if err != nil {
-					return false, err
-				}
-			}
-		}
+	l, _ := state.getResources(left.Name)
+	r, _ := state.getResources(right.Name)
+	if rule.KindA == b.Resource {
+		return matchRelationshipPairs(r, l, rule, Left), rule.Relationship, nil
 	}
-
-	var resourcesA, resourcesB []map[string]interface{}
-	var filteredDirection Direction
-
-	if rule.KindA == rightKind.Resource {
-		resourcesA = getResourcesFromMap(filteredResults, rel.RightNode.ResourceProperties.Name, state)
-		resourcesB = getResourcesFromMap(filteredResults, rel.LeftNode.ResourceProperties.Name, state)
-		filteredDirection = Left
-	} else if rule.KindA == leftKind.Resource {
-		resourcesA = getResourcesFromMap(filteredResults, rel.LeftNode.ResourceProperties.Name, state)
-		resourcesB = getResourcesFromMap(filteredResults, rel.RightNode.ResourceProperties.Name, state)
-		filteredDirection = Right
-	} else {
-		return false, fmt.Errorf("relationship rule not found for %s and %s", rel.LeftNode.ResourceProperties.Kind, rel.RightNode.ResourceProperties.Kind)
-	}
-
-	matchedResources := applyRelationshipRule(resourcesA, resourcesB, rule, filteredDirection)
-	state.markPatternRows()
-
-	// Add nodes and edges based on the matched resources
-	rightResources := matchedResources["right"].([]map[string]interface{})
-	leftResources := matchedResources["left"].([]map[string]interface{})
-
-	// Add nodes
-	for _, rightResource := range rightResources {
-		metadata, err := getResourceMetadata(rightResource)
-		if err != nil {
-			return false, fmt.Errorf("error reading right resource metadata: %w", err)
-		}
-		name, err := getResourceName(metadata)
-		if err != nil {
-			return false, fmt.Errorf("error reading right resource name: %w", err)
-		}
-		kind, err := getResourceKind(rightResource)
-		if err != nil {
-			return false, fmt.Errorf("error reading right resource kind: %w", err)
-		}
-		node := Node{
-			Id:   rel.RightNode.ResourceProperties.Name,
-			Kind: kind,
-			Name: name,
-		}
-		if node.Kind != "Namespace" {
-			node.Namespace = getNamespaceName(metadata)
-		}
-		results.Graph.Nodes = append(results.Graph.Nodes, node)
-	}
-
-	for _, leftResource := range leftResources {
-		metadata, err := getResourceMetadata(leftResource)
-		if err != nil {
-			return false, fmt.Errorf("error reading left resource metadata: %w", err)
-		}
-		name, err := getResourceName(metadata)
-		if err != nil {
-			return false, fmt.Errorf("error reading left resource name: %w", err)
-		}
-		kind, err := getResourceKind(leftResource)
-		if err != nil {
-			return false, fmt.Errorf("error reading left resource kind: %w", err)
-		}
-		node := Node{
-			Id:   rel.LeftNode.ResourceProperties.Name,
-			Kind: kind,
-			Name: name,
-		}
-		if node.Kind != "Namespace" {
-			node.Namespace = getNamespaceName(metadata)
-		}
-		results.Graph.Nodes = append(results.Graph.Nodes, node)
-	}
-
-	// Process edges
-	for _, rightResource := range rightResources {
-		for _, leftResource := range leftResources {
-			// Check if these resources actually match according to the criteria
-			for _, criterion := range rule.MatchCriteria {
-				if matchByCriterion(rightResource, leftResource, criterion) || matchByCriterion(leftResource, rightResource, criterion) {
-					rightKind, err := getResourceKind(rightResource)
-					if err != nil {
-						return false, fmt.Errorf("error reading right resource kind: %w", err)
-					}
-					leftKind, err := getResourceKind(leftResource)
-					if err != nil {
-						return false, fmt.Errorf("error reading left resource kind: %w", err)
-					}
-					rightMetadata, err := getResourceMetadata(rightResource)
-					if err != nil {
-						return false, fmt.Errorf("error reading right resource metadata: %w", err)
-					}
-					leftMetadata, err := getResourceMetadata(leftResource)
-					if err != nil {
-						return false, fmt.Errorf("error reading left resource metadata: %w", err)
-					}
-					rightName, err := getResourceName(rightMetadata)
-					if err != nil {
-						return false, fmt.Errorf("error reading right resource name: %w", err)
-					}
-					leftName, err := getResourceName(leftMetadata)
-					if err != nil {
-						return false, fmt.Errorf("error reading left resource name: %w", err)
-					}
-					rightNodeId := fmt.Sprintf("%s/%s", rightKind, rightName)
-					leftNodeId := fmt.Sprintf("%s/%s", leftKind, leftName)
-					results.Graph.Edges = append(results.Graph.Edges, Edge{
-						From: rightNodeId,
-						To:   leftNodeId,
-						Type: string(relType),
-					})
-				}
-			}
-		}
-	}
-
-	filteredA := len(matchedResources["right"].([]map[string]interface{})) < len(resourcesA)
-	filteredB := len(matchedResources["left"].([]map[string]interface{})) < len(resourcesB)
-
-	filteredResults[rel.RightNode.ResourceProperties.Name] = matchedResources["right"].([]map[string]interface{})
-	filteredResults[rel.LeftNode.ResourceProperties.Name] = matchedResources["left"].([]map[string]interface{})
-
-	state.setResourcesIfMoreSelective(rel.RightNode.ResourceProperties.Name, matchedResources["right"].([]map[string]interface{}))
-	state.setResourcesIfMoreSelective(rel.LeftNode.ResourceProperties.Name, matchedResources["left"].([]map[string]interface{}))
-
-	return filteredA || filteredB, nil
+	return matchRelationshipPairs(l, r, rule, Right), rule.Relationship, nil
 }
 
 // Move findExistingRelationshipRule to use a cache of GVR resolutions

@@ -207,7 +207,6 @@ func TestRelationshipConsolidationDoesNotMutateGlobalRules(t *testing.T) {
 	provider := newHardeningProvider()
 	executor, _ := NewQueryExecutor(provider)
 	state := newExecutionState()
-	results := &QueryResult{Data: map[string]interface{}{}, Graph: Graph{}}
 	match := &MatchClause{
 		Nodes: []*NodePattern{
 			nodePattern("p", "Pod", nil),
@@ -220,7 +219,7 @@ func TestRelationshipConsolidationDoesNotMutateGlobalRules(t *testing.T) {
 		}},
 	}
 
-	_, err := executor.processRelationship(match.Relationships[0], match, results, map[string][]map[string]interface{}{}, state)
+	err := executor.match(match, state)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,14 +2,19 @@
 sidebar_position: 8
 ---
 
-# Roadmap
+# Road to v1
 
-For the most up-to-date project roadmap and development status, please visit our [GitHub Issues](https://github.com/avitaltamir/cyphernetes/issues) page.
+The milestones below build toward a single v1 release. The goal is to let a team investigate a Kubernetes problem, save the query that explains it, and check future changes for the same problem.
 
-We actively track feature requests, bug reports, and development progress through GitHub Issues. Feel free to:
-- Submit feature requests
-- Report bugs
-- Contribute to discussions
-- Track development progress
+## Query engine and CLI
 
-Visit our [GitHub repository](https://github.com/avitaltamir/cyphernetes) to get involved! 
+Paths stay together through sorting and pagination. Graphs distinguish namespaces and contexts. A negative pattern such as `WHERE NOT (s)->(:Pod)` reads each side once, even when a namespace has hundreds of Services. The shell renders graphs locally. See [query output](./cli.md#running-one-query) for the scripting interface.
+
+## Next milestones
+
+1. Read local manifests and saved snapshots. Give the browser playground a sample application that works without a cluster.
+2. Compare graphs and run saved checks locally and in GitHub Actions.
+3. Expose read-only tools over MCP and compare agent investigations with kubectl.
+4. Trace live paths, explain matches, watch changes and save investigations.
+
+Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

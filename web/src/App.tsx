@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import QueryInput from './components/QueryInput';
 import ResultsDisplay from './components/ResultsDisplay';
-import GraphVisualization from './components/GraphVisualization';
+import GraphVisualization, { GraphNode } from './components/GraphVisualization';
 import { executeQuery, QueryResponse } from './api/queryApi';
 import { splitQueries } from './utils/queries';
 import './App.css';
@@ -192,7 +192,7 @@ function App() {
     return filtered;
   }, [filterManagedFields]);
 
-  const handleNodeHover = useCallback((highlightedNodes: Set<any>) => {
+  const handleNodeHover = useCallback((highlightedNodes: Set<GraphNode>) => {
     if (!originalQueryResult || !originalQueryResult.result) {
       return;
     }
@@ -205,22 +205,16 @@ function App() {
         filteredData = resultData;
       } else {
         filteredData = {};
+        const highlighted = Array.from(highlightedNodes);
         for (const [key, value] of Object.entries(resultData)) {
-          if (key !== 'aggregate' && Array.isArray(value)) {
-            filteredData[key] = [];
-            const highlightedNodesArr = Array.from(highlightedNodes);
-            highlightedNodesArr.forEach((highlightedNode) => {
-              if (highlightedNode.dataRefId === key) {
-                const includedItems = value.filter((item) => item.name === highlightedNode.name);
-                if (includedItems.length > 0) {
-                  filteredData[key] = [...filteredData[key], ...includedItems];
-                }
-              }
-            });
-            if (filteredData[key].length === 0) {
-              delete filteredData[key];
-            }
-          }
+          if (key === 'aggregate' || !Array.isArray(value)) continue;
+          const matches = value.filter(item => {
+            const namespace = item.$?.metadata?.namespace ?? item.metadata?.namespace ?? item.namespace;
+            return highlighted.some(node => node.dataRefIds.has(key) && node.name === item.name
+              && (namespace == null || node.namespace === namespace)
+              && (!item.$?.kind || node.kind === item.$.kind));
+          });
+          if (matches.length) filteredData[key] = matches;
         }
       }
 

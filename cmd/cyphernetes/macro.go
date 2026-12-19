@@ -66,11 +66,7 @@ func executeMacro(input string) (string, error) {
 	execTime = time.Since(startTime)
 
 	if !disableGraphOutput {
-		graphAscii, err := drawGraph(graph)
-		if err != nil {
-			return "", fmt.Errorf("error drawing graph: %w", err)
-		}
-		fmt.Println(graphAscii)
+		fmt.Print(drawGraph(graph, graphLayoutLR))
 	}
 	return strings.Join(results, "\n"), nil
 }

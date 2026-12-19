@@ -36,7 +36,10 @@ vi.mock('../components/GraphVisualization', () => {
       React.useImperativeHandle(ref, () => ({
         resetGraph: vi.fn(),
       }));
-      return <div data-testid="mock-graph-visualization">Mock GraphVisualization</div>;
+      const node = { dataRefIds: new Set(['p']), kind: 'Pod', name: 'api', namespace: 'prod' };
+      return <div data-testid="mock-graph-visualization" onMouseEnter={() => props.onNodeHover(new Set([node]))}>
+        Mock GraphVisualization
+      </div>;
     }),
   };
 });
@@ -133,5 +136,22 @@ describe('App Component', () => {
     }, { timeout: 3000 });
 
     console.log('Test: Filter managed fields test completed');
+  });
+
+  test('hovering filters same-named rows by namespace', async () => {
+    vi.mocked(executeQuery).mockResolvedValue({
+      result: JSON.stringify({ p: [
+        { name: 'api', $: { kind: 'Pod', metadata: { namespace: 'prod' } } },
+        { name: 'api', metadata: { namespace: 'dev' } },
+      ] }),
+      graph: JSON.stringify({ Nodes: [], Edges: [] }),
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTestId('mock-query-input'));
+    const results = screen.getByTestId('results-display');
+    await waitFor(() => expect(results.textContent).toContain('dev'));
+    fireEvent.mouseEnter(screen.getByTestId('mock-graph-visualization'));
+    expect(results.textContent).toContain('prod');
+    expect(results.textContent).not.toContain('dev');
   });
 });
