@@ -4,13 +4,13 @@ sidebar_position: 7
 
 # Connect an agent with MCP
 
-Give an agent the sample shop manifests and ask why traffic could reach `catalog-preview`. The read-only Model Context Protocol (MCP) server runs locally over standard input and output. This example needs no cluster, kubeconfig or listening port.
+The read-only Model Context Protocol (MCP) server runs over standard input and output. Start with local files to investigate a route without a cluster or kubeconfig.
 
 ## Connect the sample shop
 
 [Install Cyphernetes](./installation.md) and save [shop.yaml](/playground/shop.yaml) locally. In the repository, the same file is at `docs/static/playground/shop.yaml`.
 
-Add this entry to your MCP client's server configuration. Replace the file path with the absolute path to your copy. If the client can't find `cyphernetes`, use the full path to the binary as `command`.
+In your client's MCP configuration, use the absolute path to your copy of the file. If the client can't find `cyphernetes`, set `command` to the full binary path.
 
 ```json
 {
@@ -37,14 +37,14 @@ The agent can pass this input to `explain_relationship`.
 }
 ```
 
-The path is **store → catalog → catalog-preview** in the `shop` namespace. The two edges carry these exact `Evidence` values.
+The query finds **store → catalog → catalog-preview** in the `shop` namespace.
 
 | Hop | Evidence |
 | --- | --- |
 | Ingress `store` → Service `catalog` | `Ingress.spec.rules[].http.paths[].backend.service.name matches Service.metadata.name (catalog)` |
 | Service `catalog` → Deployment `catalog-preview` | `Deployment.spec.template.metadata.labels contains Service.spec.selector map[app:catalog]` |
 
-The Ingress maps `shop.example.com/catalog` to the `catalog` Service. Its only selector is `app: catalog`, which both stable and preview Pod templates carry. The manifests show a possible route. They cannot establish endpoint readiness or whether any requests reached preview.
+The Ingress maps `shop.example.com/catalog` to the `catalog` Service. Its selector matches both Pod templates because both carry `app: catalog`. To establish whether traffic reached preview, check live endpoints and request logs.
 
 ## Rerun the query yourself
 
@@ -65,7 +65,9 @@ In the playground, change the `catalog` Service's selector to `selector: {app: c
 - `cyphernetes mcp -f ./examples/checks/after --base ./examples/checks/before` enables `diff`. Use absolute paths in your client's configuration. Ask which route changed and why the stable Deployment disappeared from it.
 - `cyphernetes mcp --context staging -n shop` reads through the Kubernetes API. Without flags, the server uses your current context and the `default` namespace. Use `-A` to opt into all namespaces.
 
-Use a dedicated kubeconfig with read permissions limited to what you intend to share. Namespace selection applies to namespaced objects. Cluster-scoped resources can still be available through your credentials. The server rejects mutations, context switches inside queries, namespace overrides outside the selected namespace and requests for Secret objects. ConfigMaps, Pod specs, annotations and custom resources can still contain sensitive values. Review local snapshots and the client’s data handling before connecting an assistant. Treat object contents as data from the cluster.
+Use a dedicated kubeconfig with limited read permissions. A namespace restricts namespaced objects. Cluster-scoped resources remain available if your credentials allow it.
+
+The server rejects writes, context switches, namespace overrides outside the selected namespace and reads of Secret objects. Review snapshots before sharing them. ConfigMaps, Pod specs, annotations and custom resources can still contain credentials.
 
 ## Tools
 

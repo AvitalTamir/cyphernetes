@@ -1,13 +1,13 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/avitaltamir/cyphernetes)](https://goreportcard.com/report/github.com/avitaltamir/cyphernetes)
 [![Go Reference](https://pkg.go.dev/badge/github.com/avitaltamir/cyphernetes.svg)](https://pkg.go.dev/github.com/avitaltamir/cyphernetes)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/cyphernetes-operator)](https://artifacthub.io/packages/search?repo=cyphernetes-operator)
 
 # Cyphernetes
 
 Cyphernetes is a graph query language for Kubernetes. Use it from your terminal, browser or an AI agent to follow the selectors and references that connect resources. Query a live cluster, a snapshot or rendered manifests.
 
-[Open the playground](https://cyphernet.es/playground) · [Connect an agent](docs/docs/mcp.md) · [Install](docs/docs/installation.md) · [v1 roadmap](docs/docs/roadmap.md)
+[Open the playground](https://cyphernet.es/playground) · [Connect an agent](docs/docs/mcp.md) · [Install](docs/docs/installation.md)
 
 ## Ask an agent to trace a route
 
@@ -19,7 +19,7 @@ An agent can use the [read-only MCP server](docs/docs/mcp.md) to answer from [te
 
 [Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears. See the [agent trial with kubectl](docs/docs/mcp.md#small-agent-comparison) for the tradeoffs.
 
-The examples here target the v1 changes in this checkout. To try them before the release, build from the repository root.
+To build from source and open a sample trace, run these commands from the repository root.
 
 ```bash
 go build -o ./cyphernetes ./cmd/cyphernetes
@@ -118,124 +118,27 @@ Start a read-only server over stdio with `cyphernetes mcp -f ./manifests` or use
 - Run `cyphernetes query` or the `kubectl cypher` plugin in scripts.
 - Build controllers with the [operator](docs/docs/operator.md) or embed the engine in [Go](docs/docs/integration.md).
 
-### Examples
-```graphql
-// Get the desired and running replicas for all deployments
-MATCH (d:Deployment)
-RETURN d.spec.replicas AS desiredReplicas, 
-       d.status.availableReplicas AS runningReplicas;
-
-{
-  "d": [
-    {
-      "desiredReplicas": 2,
-      "name": "coredns",
-      "runningReplicas": 2
-    }
-  ]
-}
-
-Query executed in 9.081292ms
-```
-
-Cyphernetes' superpower is understanding the relationships between Kubernetes resource kinds.
-This feature is expressed using the arrows (`->`) you see in the example queries.
-Relationships let us express connected operations in a natural way, and without having to worry about the underlying Kubernetes API:
-
-```graphql
-// This is similar to `kubectl expose`
-MATCH (d:Deployment {name: "nginx"})
-CREATE (d)->(s:Service);
-
-Created services/nginx
-
-Query executed in 30.692208ms
-```
-
-## Get Cyphernetes
-
-Using Homebrew:
+## Install
 
 ```bash
 brew install cyphernetes
 ```
 
-Using go:
-
-```bash
-go install github.com/avitaltamir/cyphernetes/cmd/cyphernetes@latest
-```
-
-Alternatively, grab a binary from the [Releases page](https://github.com/AvitalTamir/cyphernetes/releases).
+[Other installation methods](docs/docs/installation.md) include Go, prebuilt binaries and building from source.
 
 ## Development
 
-The Cyphernetes monorepo is a multi-package project that includes the core Cyphernetes Go package, a CLI, a web client, and an operator.
-
-```
-.
-├── cmd # The CLI (this is where the cyphernetes binary lives)
-│   └── cyphernetes
-│       └── ...
-├── docs # The cyphernet.es website
-│   └── ...
-├── operator # The operator
-│   └── ...
-├── pkg
-│   └── core # The core Cyphernetes package (parser and engine behind the language features)
-│   └── provider # An interface for different backend implementations
-│       └── apiserver # A client for the Kubernetes API server
-├── web # The web client
-│   └── src
-│       └── ...
-```
-
-### Prerequisites
-
-* Go (Latest)
-* Make (for running make commands)
-* NodeJS (Latest, for building the web client)
-* pnpm (9+, for building the web client)
-
-### Getting Started
-
-To get started with development:
-
-Clone the repository:
+Use Go 1.24 or later. The CLI includes a built copy of the web client.
 
 ```bash
-git clone https://github.com/avitaltamir/cyphernetes.git
+go build -o ./cyphernetes ./cmd/cyphernetes
+go test ./pkg/core ./pkg/provider/... ./pkg/trace ./internal/...
 ```
 
-Navigate to the project directory:
-
-```bash
-cd cyphernetes
-```
-
-### Building the Core Project
-
-Running `make` will build the operator manifests and web client static assets, then build the binary and run the tests.
-
-```bash
-make
-```
-
-### Building the Web Client
-
-```bash
-make web-build
-```
-
-### Building the Operator
-
-```bash
-make operator-build
-```
-
-### Contributing
-
-Contributions are welcome! Please feel free to submit pull requests, open issues, and provide feedback.
+- The parser and query engine live in [pkg/core](pkg/core). The [providers](pkg/provider) supply data from Kubernetes or manifests.
+- Use Node.js and pnpm 9 to rebuild the [web client](web) with `make web-build`.
+- See the [website instructions](docs/README.md) for the playground and demos.
+- The [operator](operator) has its own Go module. Build it with `make -C operator build`.
 
 ## License
 

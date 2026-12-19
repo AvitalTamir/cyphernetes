@@ -154,7 +154,7 @@ export default function Playground() {
         <header className={styles.heading}>
           <div>
             <h1>Query playground</h1>
-            <p>Investigate ten Kubernetes objects in a sample shop. Everything runs in your browser.</p>
+            <p>Edit the query or shop.yaml, then press Ctrl or ⌘ + Enter. The data stays in your browser.</p>
           </div>
           <nav aria-label="Playground guides">
             <Link to="/docs/language">Language guide</Link>
