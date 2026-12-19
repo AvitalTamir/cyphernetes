@@ -6,51 +6,14 @@ import type * as Preset from "@docusaurus/preset-classic";
 
 const config: Config = {
   title: "Cyphernetes",
-  tagline: "A Kubernetes Query Language",
-  favicon: "img/favicon.ico",
-
+  tagline: "Query Kubernetes relationships from your agent, terminal or browser",
+  favicon: "img/favicon.svg",
   headTags: [
-    {
-      tagName: 'link',
-      attributes: {
-        rel: 'preconnect',
-        href: 'https://fonts.googleapis.com',
-      },
-    },
-    {
-      tagName: 'link',
-      attributes: {
-        rel: 'preconnect',
-        href: 'https://fonts.gstatic.com',
-        crossorigin: 'anonymous',
-      },
-    },
-    {
-      tagName: 'link',
-      attributes: {
-        rel: 'stylesheet',
-        href: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap',
-      },
-    },
-    {
-      tagName: 'style',
-      attributes: {
-        type: 'text/css',
-      },
-      innerHTML: `
-        :root {
-          --ifm-font-family-base: 'Space Grotesk', system-ui, sans-serif !important;
-          --ifm-heading-font-family: 'Space Grotesk', system-ui, sans-serif !important;
-        }
-        html, body, #__docusaurus {
-          font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
-        }
-      `,
-    },
+    {tagName: "link", attributes: {rel: "preload", href: "/fonts/plex-sans.woff2", as: "font", type: "font/woff2", crossorigin: "anonymous"}},
   ],
 
   // Set the production url of your site here
-  url: "https://docs.cyphernet.es",
+  url: "https://cyphernet.es",
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: "/",
@@ -104,21 +67,16 @@ const config: Config = {
       },
     },
     colorMode: {
-      defaultMode: "dark",
-      respectPrefersColorScheme: true,
+      defaultMode: "light",
+      respectPrefersColorScheme: false,
     },
     navbar: {
       title: "Cyphernetes",
-      logo: {
-        alt: "Cyphernetes Logo",
-        src: "img/logo.png",
-      },
       items: [
+        {to: "/docs/mcp", label: "For agents", position: "left"},
         {to: "/playground", label: "Playground", position: "left"},
         {
-          type: "docSidebar",
-          sidebarId: "tutorialSidebar",
-          position: "left",
+          to: "/docs/installation",
           label: "Documentation",
         },
         {
@@ -134,54 +92,44 @@ const config: Config = {
       style: "dark",
       links: [
         {
-          title: "Documentation",
+          title: "Get started",
           items: [
-            {
-              label: "Getting Started",
-              to: "/docs/installation",
-            },
-            {
-              label: "Examples",
-              to: "/docs/examples",
-            },
+            {label: "Install Cyphernetes", to: "/docs/installation"},
+            {label: "Playground", to: "/playground"},
+            {label: "Query language", to: "/docs/language"},
+          ],
+        },
+        {
+          title: "For agents",
+          items: [
+            {label: "MCP setup", to: "/docs/mcp"},
+            {label: "Snapshots", to: "/docs/offline"},
+            {label: "Agent comparison", to: "/docs/mcp#agent-comparison"},
+          ],
+        },
+        {
+          title: "Investigate",
+          items: [
+            {label: "Trace a route", to: "/docs/trace"},
+            {label: "Web client", to: "/docs/web-client"},
+            {label: "Saved queries", to: "/docs/web-client/runbooks"},
+            {label: "Check a change", to: "/docs/checks"},
           ],
         },
         {
           title: "Community",
           items: [
-            {
-              label: "GitHub",
-              href: "https://github.com/avitaltamir/cyphernetes",
-            },
-            {
-              label: "Discussions",
-              href: "https://github.com/avitaltamir/cyphernetes/discussions",
-            },
-          ],
-        },
-        {
-          title: "Social",
-          items: [
-            {
-              label: "LinkedIn",
-              href: "https://www.linkedin.com/company/cyphernetes",
-            },
-          ],
-        },
-        {
-          title: "Contact",
-          items: [
-            {
-              label: "team@cyphernet.es",
-              href: "mailto:team@cyphernet.es",
-            },
+            {label: "GitHub", href: "https://github.com/AvitalTamir/cyphernetes"},
+            {label: "Discussions", href: "https://github.com/AvitalTamir/cyphernetes/discussions"},
+            {label: "LinkedIn", href: "https://www.linkedin.com/company/cyphernetes"},
+            {label: "team@cyphernet.es", href: "mailto:team@cyphernet.es"},
           ],
         },
       ],
       copyright: `Copyright © ${new Date().getFullYear()} Cyphernetes`,
     },
     prism: {
-      theme: prismThemes.vsDark,
+      theme: prismThemes.github,
       darkTheme: prismThemes.vsDark,
       defaultLanguage: "bash",
     },

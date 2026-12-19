@@ -4,149 +4,108 @@ sidebar_position: 6
 
 # Examples
 
-This guide provides practical examples of using Cyphernetes in various scenarios. Each example includes explanations and variations to help you understand how to adapt them to your needs.
+Run the first two queries in the [playground](/playground). For the operational examples, use a live context or a [snapshot](./offline.md) with the relevant resource kinds and status fields.
 
-## Basic Patterns
+## Basic patterns
 
-### Node Patterns
+### Node patterns
 
-Basic node patterns with and without variables:
+Which image does the preview Pod run? Select the Pod by label and return the first container's image.
 
 ```graphql
-// Basic node pattern
-MATCH (p:Pod)
-RETURN p;
-
-// Node with properties
-MATCH (d:Deployment {metadata: {name: "nginx"}})
-RETURN d;
-
-// Anonymous nodes
-MATCH (p:Pod)->(:Service)->(e:Endpoints)
-RETURN p, e;
-
-// Kindless nodes (without specified resource type)
-MATCH (d:Deployment {metadata: {name: "nginx"}})->(x)
-RETURN p, x.kind;
+MATCH (p:Pod {track: "preview"})
+RETURN p.spec.containers[0].name AS container,
+       p.spec.containers[0].image AS image
 ```
 
-### Resource Relationships
+The shop returns `catalog-preview-1`, container `app`, image `nginx:alpine`. Use `RETURN p.spec.containers` to inspect every container.
 
-Different ways to express relationships between resources:
+### Resource relationships
+
+Which Ingresses could route to workloads that use `shop-settings`? Follow references from the ConfigMap to Deployments, then follow matching Service selectors back to Ingresses.
 
 ```graphql
-// Right direction relationship
-MATCH (p:Pod)->(s:Service)
-RETURN p.metadata.name, s.metadata.name;
-
-// Relationship direction doesn't matter
-MATCH (p:Pod)<-(s:Service)
-RETURN p.metadata.name, s.metadata.name;
-
-// Chained relationships
-MATCH (d:Deployment)->(rs:ReplicaSet)->(p:Pod)
-RETURN d.metadata.name, rs.metadata.name, p.metadata.name;
-
-// Anonymous, kindless relationships
-MATCH (d:Deployment)->()->(p:Pod)
-RETURN d.metadata.name, p.metadata.name;
-
-// Find all resources related to a deployment
-MATCH (d:Deployment {app: "my-app"})->(x)
-RETURN d, x.kind, x.metadata.name;
-
-// Complex relationship chains
-MATCH (d:Deployment {app: "my-app"})->(rs:ReplicaSet)->(p:Pod)->(s:Service)->(i:Ingress)
-RETURN d.metadata.name, rs.metadata.name, p.metadata.name, s.metadata.name, i.metadata.name;
+MATCH (c:ConfigMap {name: "shop-settings"})->(d:Deployment)->(s:Service)->(i:Ingress)
+RETURN d.metadata.name, s.spec.selector, i.metadata.name
 ```
 
-## Resource Management
+Only `catalog` has a complete path to `store`. The `checkout` Deployment also references the ConfigMap, but its Service selector has a typo. Remove the last two hops to see both consumers.
 
-### Pod Management
+## Resource management
 
-Find and manage pods in your cluster:
+### Pod management
+
+Find Pods where the first container in `status.containerStatuses` has restarted more than five times. Inspect all statuses to see which container is failing.
 
 ```graphql
-// Delete all pods that aren't running
-MATCH (p:Pod)
-WHERE p.status.phase != "Running"
-DELETE p;
-
-// Find pods with no node assigned
-MATCH (p:Pod)
-WHERE p.spec.nodeName = NULL
-RETURN p.metadata.name;
-
-// Find pods with specific labels (with escaped dots)
-MATCH (p:Pod)
-WHERE p.metadata.labels.kubernetes\.io/name = "nginx"
-RETURN p.metadata.name;
-
-// Find pods with high restart counts
 MATCH (p:Pod)
 WHERE p.status.containerStatuses[0].restartCount > 5
-RETURN p.metadata.name, p.status.containerStatuses[0].restartCount;
+RETURN p.metadata.namespace, p.status.containerStatuses
 ```
 
-### Deployment Management
-
-Work with deployments and their related resources:
+To check a rollout, list Pods created in the past hour with their current phase and readiness conditions.
 
 ```graphql
-// Scale deployments in a namespace
-MATCH (d:Deployment {namespace: "production"})
-SET d.spec.replicas = 3;
+MATCH (p:Pod {app: "catalog"})
+WHERE p.metadata.creationTimestamp > datetime() - duration("PT1H")
+RETURN p.metadata.creationTimestamp, p.status.phase, p.status.conditions
+ORDER BY p.metadata.creationTimestamp DESC
+```
 
-// Find deployments with mismatched replicas
+### Deployment management
+
+Compare desired and available replicas side by side. A missing status field appears as `null`.
+
+```graphql
 MATCH (d:Deployment)
-WHERE d.status.availableReplicas < d.spec.replicas
-RETURN d.metadata.name, d.spec.replicas, d.status.availableReplicas;
-
-// List pods for a specific deployment
-MATCH (d:Deployment {app: "my-app"})->(:ReplicaSet)->(p:Pod)
-RETURN p.metadata.name, p.status.phase;
-
-// Update container images
-MATCH (d:Deployment {app: "my-app"})
-SET d.spec.template.spec.containers[0].image = "nginx:latest"
-RETURN d.metadata.name;
+RETURN d.metadata.name AS deployment, d.spec.replicas AS desired, d.status.availableReplicas AS available
+ORDER BY deployment
 ```
 
-### Cluster Maintenance
+Follow owner references through ReplicaSets to see Pods managed by one Deployment. A broad Service selector can also include Pods from other Deployments.
 
 ```graphql
-// Find configmaps not used by any pod
-MATCH (cm:ConfigMap)
-WHERE NOT (cm)->(:Pod)
-RETURN cm.metadata.name;
+MATCH (d:Deployment {name: "catalog"})->(:ReplicaSet)->(p:Pod)
+RETURN p.metadata.name, p.status.phase
+```
 
-// Find orphaned PersistentVolumeClaims
+For scaling and patching, see [mutating the graph](./language.md#mutating-the-graph).
+
+### Cluster maintenance
+
+Find ConfigMaps with no matching Pod reference. A scaled-down workload may still need its ConfigMap. Check Pod templates before removing anything.
+
+```graphql
+MATCH (c:ConfigMap)
+WHERE NOT (c)->(:Pod)
+RETURN c.metadata.namespace, c.metadata.name
+```
+
+Find claims with no matching PersistentVolume and a phase other than `Bound`. Include both kinds in the snapshot so a missing volume is meaningful.
+
+```graphql
 MATCH (pvc:PersistentVolumeClaim)
 WHERE NOT (pvc)->(:PersistentVolume)
 AND pvc.status.phase != "Bound"
-RETURN pvc.metadata.name;
-
-// Delete pods that are not running and were created more than 7 days ago
-MATCH (p:Pod)
-WHERE p.status.phase != "Running"
-AND p.metadata.creationTimestamp < datetime() - duration("P7D")
-DELETE p;
+RETURN pvc.metadata.namespace, pvc.status.phase
 ```
 
-### Service and Endpoint Analysis
+### Service and endpoint analysis
+
+A Service can have an EndpointSlice even when none of its endpoints are ready. Try the [trace snapshot](./trace.md) from the repository root.
+
+```bash
+cyphernetes query -f examples/trace/shop.yaml --graph '
+  MATCH (s:Service {name: "checkout"})->(e:EndpointSlice)->(p:Pod)
+  RETURN e.endpoints, p.status.phase, p.status.conditions'
+```
+
+The `checkout-1` Pod is `Running`, but its `Ready` condition is `False` and the endpoint has `ready: false`. Use `cyphernetes trace service/checkout -n production -f examples/trace/shop.yaml` to read the associated probe warning.
+
+To find Services with no EndpointSlice at all, run a separate query.
 
 ```graphql
-// Find services without endpoints
 MATCH (s:Service)
-WHERE NOT (s)->(:core.Endpoints)
-RETURN s.metadata.name;
-
-// Find services with specific labels
-MATCH (s:Service {app: "frontend"})
-RETURN s.metadata.name;
-
-// Find services in multiple contexts
-IN production, staging
-MATCH (s:Service {name: "api"})
-RETURN s.metadata.name, s.spec.clusterIP;
+WHERE NOT (s)->(:EndpointSlice)
+RETURN s.metadata.namespace, s.metadata.name, s.spec.type
 ```

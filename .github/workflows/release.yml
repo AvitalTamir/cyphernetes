@@ -5,8 +5,12 @@ on:
     tags:
       - 'v*.*.*'
 
+  release:
+    types: [published]
+
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -44,6 +48,7 @@ jobs:
     - name: Build CLI for all platforms
       env:
         VERSION: ${{ steps.get_version.outputs.VERSION }}
+        IMG: fatliverfreddy/cyphernetes-operator:${{ steps.get_version.outputs.VERSION }}
       run: |
         make operator-manifests build-all-platforms build-kubectl-plugin-all-platforms
     - name: Package kubectl-cypher for release
@@ -194,6 +199,15 @@ jobs:
         asset_name: kubectl-cypher-windows-arm64.tar.gz
         asset_content_type: application/gzip
 
+  krew:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
     - name: Update new version in krew-index
       uses: rajatjindal/krew-release-bot@v0.0.46
       with:

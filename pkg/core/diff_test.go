@@ -74,6 +74,46 @@ items:
 	}
 }
 
+func TestSelectorlessServiceEndpointSlice(t *testing.T) {
+	p, err := manifest.Parse([]byte(`apiVersion: v1
+kind: List
+items:
+- apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata: {name: public}
+  spec: {defaultBackend: {service: {name: api}}}
+- {apiVersion: v1, kind: Service, metadata: {name: api}}
+- {apiVersion: v1, kind: Service, metadata: {name: api, namespace: staging}}
+- {apiVersion: v1, kind: Pod, metadata: {name: live, uid: current}}
+- {apiVersion: v1, kind: Pod, metadata: {name: other, uid: replaced}}
+- apiVersion: discovery.k8s.io/v1
+  kind: EndpointSlice
+  metadata: {name: manual, labels: {kubernetes.io/service-name: api}}
+  endpoints:
+  - addresses: ["192.0.2.1"]
+  - targetRef: {kind: Pod, name: other, uid: stale}
+  - targetRef: {kind: Pod, name: other, namespace: staging}
+  - targetRef: {kind: Pod, name: live, uid: current}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	result := executeTestQuery(t, q, "MATCH (i:Ingress)->(s:Service)->(e:EndpointSlice)->(p:Pod) RETURN p.metadata.name AS name")
+	if len(result.Graph.Edges) != 3 {
+		t.Fatalf("unexpected route %v", result.Graph)
+	}
+	assertFirstValue(t, result, "p", "name", "live")
+
+	objects := p.Resources()
+	changes, err := Diff(objects[:len(objects)-1], objects)
+	if err != nil || len(changes) != 3 ||
+		changes[1].String() != "added EndpointSlice.discovery.k8s.io/default/manual -[ENDPOINTSLICE_TARGET_POD]-> Pod/default/live" ||
+		changes[2].String() != "added Service/default/api -[SERVICE_HAS_ENDPOINTSLICE]-> EndpointSlice.discovery.k8s.io/default/manual" {
+		t.Fatalf("unexpected changes %v: %v", changes, err)
+	}
+}
+
 func TestDiffIgnoresServerFieldsAndOmitsContents(t *testing.T) {
 	secret := map[string]any{
 		"apiVersion": "v1", "kind": "Secret",

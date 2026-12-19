@@ -43,7 +43,7 @@ func TestFindPotentialKindsIntersection(t *testing.T) {
 					},
 				},
 			},
-			want: []string{"daemonsets", "deployments", "endpoints", "ingresses", "mutatingwebhookconfigurations", "pods", "replicasets", "statefulsets", "validatingwebhookconfigurations"},
+			want: []string{"daemonsets", "deployments", "endpoints", "endpointslices", "ingresses", "mutatingwebhookconfigurations", "pods", "replicasets", "statefulsets", "validatingwebhookconfigurations"},
 		},
 		{
 			name: "two relationships with common kinds",
@@ -77,7 +77,7 @@ func TestFindPotentialKindsIntersection(t *testing.T) {
 					},
 				},
 			},
-			want: []string{"daemonsets", "replicasets", "statefulsets"},
+			want: []string{"daemonsets", "endpointslices", "replicasets", "statefulsets"},
 		},
 		{
 			name:          "empty relationships",
@@ -214,7 +214,7 @@ func TestFindPotentialKindsWithPartialKnownRelationship(t *testing.T) {
 					},
 				},
 			},
-			want: []string{"configmaps", "services", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "statefulsets", "daemonsets", "jobs", "cronjobs"},
+			want: []string{"configmaps", "endpointslices", "services", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "statefulsets", "daemonsets", "jobs", "cronjobs"},
 		},
 	}
 
@@ -244,17 +244,17 @@ func TestFindPotentialKinds(t *testing.T) {
 		{
 			name:       "pods to services (hardcoded)",
 			sourceKind: "pods",
-			want:       []string{"configmaps", "cronjobs", "daemonsets", "jobs", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "services", "statefulsets"},
+			want:       []string{"configmaps", "cronjobs", "daemonsets", "endpointslices", "jobs", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "services", "statefulsets"},
 		},
 		{
 			name:       "services to pods (reverse)",
 			sourceKind: "services",
-			want:       []string{"daemonsets", "deployments", "endpoints", "ingresses", "mutatingwebhookconfigurations", "pods", "replicasets", "statefulsets", "validatingwebhookconfigurations"},
+			want:       []string{"daemonsets", "deployments", "endpoints", "endpointslices", "ingresses", "mutatingwebhookconfigurations", "pods", "replicasets", "statefulsets", "validatingwebhookconfigurations"},
 		},
 		{
 			name:       "case insensitive - PODS",
 			sourceKind: "PODS",
-			want:       []string{"configmaps", "cronjobs", "daemonsets", "jobs", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "services", "statefulsets"},
+			want:       []string{"configmaps", "cronjobs", "daemonsets", "endpointslices", "jobs", "networkpolicies", "persistentvolumeclaims", "poddisruptionbudgets", "replicasets", "services", "statefulsets"},
 		},
 		{
 			name:       "non-existent kind",

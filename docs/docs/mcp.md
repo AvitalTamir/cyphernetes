@@ -2,81 +2,57 @@
 sidebar_position: 7
 ---
 
-# Read-only MCP server
+# Connect an agent with MCP
 
-Give a local assistant a fixed set of manifests to investigate. The server runs on standard input and output. It opens no listening port.
+> Why can the `store` Ingress send traffic to preview? Show me the route and the smallest fix.
+
+In the [sample shop](/playground/shop.yaml), one `query` call returns the route, the Service selector and both Deployment templates’ labels.
+
+**store → catalog → catalog-preview**
+
+The `catalog` Service selects `app: catalog`. Both stable and preview Pods match. Add `track: stable` to the selector to exclude preview.
+
+[Try the fix in the playground](/playground#preview)
+
+## Connect your agent
+
+[Install Cyphernetes](./installation.md), download [shop.yaml](/playground/shop.yaml) and set its absolute path in your MCP client’s configuration.
 
 ```json
 {
   "mcpServers": {
     "shop": {
       "command": "cyphernetes",
-      "args": ["mcp", "-f", "/absolute/path/to/after", "--base", "/absolute/path/to/before"]
+      "args": ["mcp", "-f", "/absolute/path/to/shop.yaml", "-n", "shop"]
     }
   }
 }
 ```
 
-Try the two directories under `examples/checks/`. Ask the assistant which route changed and why the stable Deployment disappeared from it. For the three playground investigations, point `-f` at `docs/static/playground/shop.yaml` and omit `--base`.
+Reconnect the client and ask the question above. The read-only MCP server runs over stdio and loads files once at startup.
 
-## Choose the data source
+For a live cluster, replace `args` with `["mcp", "--context", "staging", "-n", "shop"]`. Use a kubeconfig with limited read access. The server blocks writes, context switches and Secret reads. Other resources can contain sensitive values. Cluster-scoped reads follow Kubernetes permissions.
 
-- `cyphernetes mcp -f ./shop.yaml` reads a file or directory once at startup. It includes all namespaces unless you supply `-n`. Restart to pick up file changes.
-- `cyphernetes mcp --context staging -n shop` reads through the Kubernetes API. Without flags, the server uses your current context and the `default` namespace. Use `-A` to opt into all namespaces.
+## Agent comparison
 
-Use a dedicated kubeconfig with read permissions limited to what you intend to share. Namespace selection applies to namespaced objects. Cluster-scoped resources can still be available through your credentials. The server rejects mutations, context switches inside queries, namespace overrides outside the selected namespace and requests for Secret objects. ConfigMaps, Pod specs, annotations and custom resources can still contain sensitive values. Review local snapshots and the client’s data handling before connecting an assistant. Treat object contents as data from the cluster.
+Two agents queried the same 8,000-object sample. Each found the Service with no Pods and all three neighbors of `front-door` in **one tool call**.
+
+| Tool | Request tokens | Response tokens | Total |
+| --- | ---: | ---: | ---: |
+| Cyphernetes MCP | 46 | 53 | **99** |
+| kubectl + jq | 200 | 33 | 233 |
+
+The MCP agent sent a `WHERE NOT` query and a [kindless match](./language.md#kindless-nodes) together with `query_batch`. Cyphernetes handled the joins. [Recorded calls](https://github.com/AvitalTamir/cyphernetes/blob/main/examples/benchmark/neighbors.jsonl) count tool input and output only.
 
 ## Tools
 
-| Tool | Input | Output |
-| --- | --- | --- |
-| `query` | `query` | Projected fields from a single read-only query |
-| `describe` | `kind` | Schema fields and relationship rules. Files use observed fields |
-| `validate` | `query` | Query plan with resource kinds, filters, joins and projections. No object listing |
-| `explain_relationship` | `query` | Graph of matching objects with the reference or selector behind each connection |
-| `diff` | none | Changes between the two startup inputs. Available only with `-f` and `--base` |
+The server includes a query guide for agents at `cyphernetes://guide/queries`.
 
-The client cannot supply filesystem paths to a tool. Responses larger than 256 KiB return an error. Select specific fields and add a limit. Validation checks syntax, variables, kinds and connections. A successful plan does not guarantee fields exist on every object or that you have permission to list them.
-
-Try this input for `explain_relationship` on the sample shop.
-
-```json
-{"query":"MATCH (i:Ingress)->(s:Service)->(d:Deployment) RETURN d.metadata.name"}
-```
-
-Check the returned edges. The Ingress names a Service in its backend, and the Service selector matches labels on the Deployment's Pod template. That is evidence of a configuration path. It does not establish endpoint readiness.
-
-## Small agent comparison
-
-Two independent agents using the same model each had a budget of six calls to investigate the ten objects in the sample shop. Both were asked to identify the broken Service, show the exact mismatch and fix, list all Deployment consumers of `shop-settings`, and give the path to a preview Deployment with a stable-only fix. Each question earned one point for a correct answer supported by the tool output.
-
-| Tool | Correct | Calls | Returned tokens | Tool time |
-| --- | ---: | ---: | ---: | ---: |
-| kubectl | 3/3 | 6 | 208 | 782 ms |
-| Cyphernetes MCP | 3/3 | 5 | 646 | 1,054 ms |
-
-Both found `checkuot`, named `checkout` and `catalog` as consumers, and traced `store → catalog → catalog-preview`. The kubectl agent selected narrow output columns and spent one call on an invalid invocation. The MCP agent asked twice for full graphs. Its first process startup and query took 907 ms.
-
-This is one small trial. Time is the sum of local subprocess calls, including startup each time, excluding model thinking and Python setup. Tokens count returned tool text with `o200k_base`, excluding prompts, tool definitions and model output. MCP read manifests and kubectl queried a local replay of those same objects. Neither reproduces live cluster latency. The run shows a tradeoff between fewer requests and larger responses.
-
-### Repeat the experiment
-
-From the repository root, start a disposable local fixture. The replay only serves these objects and supports GET by kind or name. It ignores server-side filters.
-
-```bash
-trial=$(mktemp -d)
-go build -o "$trial/cyphernetes" ./cmd/cyphernetes
-uv run --with pyyaml python examples/benchmark/kube.py "$trial/config" &
-replay=$!
-```
-
-Wait for the config file, then give each agent one of these interfaces. Allow only the fixture and the assigned tool. The wrapper supplies `kubectl get` and the namespace. MCP takes a tool name and a single argument.
-
-```bash
-uv run --with tiktoken python examples/benchmark/call.py "$trial" kubectl services -o json
-uv run --with tiktoken python examples/benchmark/call.py "$trial" query 'MATCH (s:Service) RETURN s.metadata.name'
-cat "$trial/calls.jsonl"
-kill "$replay"
-```
-
-The recorded arguments, timing and counts for the original trial are in `examples/benchmark/trial.jsonl`. The examples above illustrate the interface. Each agent chose its own calls in the trial.
+| Tool | Use it to |
+| --- | --- |
+| `query` | Return selected fields from one path |
+| `query_batch` | Run up to eight independent queries in one call |
+| `explain_relationship` | Show the selector or reference behind each connection |
+| `describe` | Find fields and relationships for a kind |
+| `validate` | Inspect a plan without listing objects |
+| `diff` | Compare manifests when started with `-f ./after --base ./before` |

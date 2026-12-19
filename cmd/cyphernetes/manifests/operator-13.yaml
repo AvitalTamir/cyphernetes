@@ -26,7 +26,7 @@ spec:
         - --health-probe-bind-address=:8081
         command:
         - /manager
-        image: fatliverfreddy/cyphernetes-operator:latest
+        image: fatliverfreddy/cyphernetes-operator:v1.0.0
         livenessProbe:
           httpGet:
             path: /healthz

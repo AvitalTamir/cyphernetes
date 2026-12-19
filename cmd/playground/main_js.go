@@ -13,6 +13,7 @@ import (
 )
 
 func run(yaml, query string) (core.QueryResult, error) {
+	mode, query := core.SplitMode(query)
 	ast, err := core.ParseReadOnly(query)
 	if err != nil {
 		return core.QueryResult{}, err
@@ -25,7 +26,11 @@ func run(yaml, query string) (core.QueryResult, error) {
 	if err != nil {
 		return core.QueryResult{}, err
 	}
-	return q.Execute(ast, "")
+	if mode == "EXPLAIN" {
+		plan, err := q.Explain(ast)
+		return core.QueryResult{Data: map[string]any{"steps": plan.Steps}}, err
+	}
+	return q.Execute(ast, "", core.WithEvidence())
 }
 
 func failure(err any) string {

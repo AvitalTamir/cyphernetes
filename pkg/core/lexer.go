@@ -149,6 +149,10 @@ func (l *Lexer) NextToken() Token {
 				switch strings.ToUpper(lit) {
 				case "MATCH":
 					return Token{Type: MATCH, Literal: lit}
+				case "OPTIONAL":
+					if l.lastToken.Type != DOT { // Preserve fields like configMapRef.optional.
+						return Token{Type: OPTIONAL, Literal: lit}
+					}
 				case "CREATE":
 					return Token{Type: CREATE, Literal: lit}
 				case "WHERE":
@@ -407,9 +411,16 @@ func (l *Lexer) NextToken() Token {
 				return Token{Type: GREATER_THAN_EQUALS, Literal: ">="}
 			}
 			return Token{Type: GREATER_THAN, Literal: ">"}
-		case '*': // Handle '*' often used in RETURN or array index
-			// Check context? For now, assume it's part of an expression/path
-			return Token{Type: ILLEGAL, Literal: "*"} // Treat as ILLEGAL if scanned standalone, specific parsing handles it
+		case '*':
+			// text/scanner would split 1..3 into two floats. Keep the bounds together.
+			var hops strings.Builder
+			for c := l.s.Peek(); c == '.' || c >= '0' && c <= '9'; c = l.s.Peek() {
+				hops.WriteRune(l.s.Next())
+			}
+			if hops.Len() > 0 {
+				return Token{Type: REL_HOPS, Literal: "*" + hops.String()}
+			}
+			return Token{Type: ILLEGAL, Literal: "*"} // Array wildcard.
 		default:
 			// If scanner.Scan() returns a rune not handled above, treat it as ILLEGAL.
 			// Note: Single '/' is handled by the comment check logic earlier.

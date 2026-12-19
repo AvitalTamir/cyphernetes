@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="680" height="480" viewBox="0 0 680 480">
+  <title>The store Ingress routes through the catalog Service to both stable and preview workloads</title>
+  <defs>
+    <pattern id="grid" width="64" height="36" patternUnits="userSpaceOnUse">
+      <path d="M0 0 64 36M64 0 0 36" fill="none" stroke="#5c87bb" stroke-opacity=".14"/>
+      <circle cx="32" cy="18" r="1.6" fill="#6990bc" opacity=".38"/>
+    </pattern>
+    <radialGradient id="fade"><stop offset=".58" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="mask"><rect width="680" height="480" fill="url(#fade)"/></mask>
+    <linearGradient id="base" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#e6f0fe"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#78b4ff"/><stop offset="1" stop-color="#3367f3"/>
+    </linearGradient>
+    <path id="platform" d="M-71-6-10-40Q0-46 10-40L71-6Q82 0 71 6L10 40Q0 46-10 40L-71 6Q-82 0-71-6Z"/>
+    <g id="pad">
+      <use xlink:href="#platform" y="27" fill="#446eb9" opacity=".09"/>
+      <use xlink:href="#platform" y="20" fill="#446eb9" opacity=".14"/>
+      <path d="M-76 0v12q0 4 6 7L-10 53q10 6 20 0l60-34q6-3 6-7V0" stroke="#87a4ce" stroke-width="1.4" fill="#bed3f6"/>
+      <path d="M0 55V40L-76 0v12q0 4 6 7l60 34q4 2 10 2" fill="#d6e5fd"/>
+      <use xlink:href="#platform" fill="url(#base)" stroke="#93afd4" stroke-width="1.5"/>
+      <use xlink:href="#platform" transform="scale(.86)" fill="none" stroke="#b2c9ec"/>
+      <path d="m-58 19 6 3m4 2 6 3" stroke="#5384cf" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="cube">
+      <path d="M0 0-22-12.5V-38L0-51l22 13v25.5Z" fill="currentColor" stroke="#fff" stroke-width="1.4"/>
+      <path d="M0 0v-25.5l22-12.5v25.5Z" fill="#102540" opacity=".24"/>
+      <path d="m-22-38 22-13 22 13L0-25.5Z" fill="#fff" opacity=".29"/>
+      <path d="M-22-38 0-25.5 22-38M0-25.5V0" stroke="white" stroke-width="1.3" fill="none"/>
+    </g>
+    <g id="deployment">
+      <use xlink:href="#pad"/>
+      <use xlink:href="#cube" y="-10"/>
+      <use xlink:href="#cube" x="-24" y="4"/>
+      <use xlink:href="#cube" x="24" y="4"/>
+      <use xlink:href="#cube" y="18"/>
+    </g>
+    <path id="catalog" d="M96 280l84-47q13-7 26 0l31 17q13 7 26 0l37-21"/>
+    <path id="stable" d="M300 229 512 110"/>
+    <path id="preview" d="M300 229 512 348"/>
+  </defs>
+  <rect width="680" height="480" fill="url(#grid)" mask="url(#mask)"/>
+  <g fill="none" stroke-linecap="round">
+    <g stroke="#c1d5f9" stroke-width="14">
+      <use xlink:href="#catalog"/><use xlink:href="#stable"/>
+      <use xlink:href="#preview" stroke="#ffcfb8"/>
+    </g>
+    <g stroke="#295fe0" stroke-width="6">
+      <use xlink:href="#catalog"/><use xlink:href="#stable"/>
+      <use xlink:href="#preview" stroke="#e55522"/>
+    </g>
+    <g stroke="#fff" stroke-width="2" stroke-dasharray="1 12">
+      <use xlink:href="#catalog"/><use xlink:href="#stable"/><use xlink:href="#preview"/>
+    </g>
+  </g>
+  <g transform="translate(96 280)">
+    <use xlink:href="#pad"/>
+    <path d="M-42 0v-54L8-82l25 14v55L-17 15Z" fill="#274db3"/>
+    <path d="m-42-54 50-28 25 14-50 28Z" fill="#80b2fe"/>
+    <path d="M-17 15v-55l50-28v55Z" fill="#3469ea"/>
+    <path d="m-34-38 10 6m-10 4 10 6" stroke="#8cb6ff" stroke-width="3"/>
+    <path d="m-8-16 30-17m-11-5 11 5-11 17" fill="none" stroke="white" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(300 229)">
+    <use xlink:href="#pad"/>
+    <path d="M0 19-48-8v-46L0-81l48 27v46Z" fill="#1e4ac4"/>
+    <path d="M0 19v-46l48-27v46Z" fill="#12389f"/>
+    <path d="M0-27-48-54 0-81l48 27Z" fill="url(#blue)"/>
+    <path d="m-15-54 23-13m-23 13L8-41" fill="none" stroke="white" stroke-width="3.5"/>
+    <g fill="white"><ellipse cx="-15" cy="-54" rx="7" ry="4.5"/><ellipse cx="8" cy="-67" rx="7" ry="4.5"/><ellipse cx="8" cy="-41" rx="7" ry="4.5"/></g>
+    <path d="m-35-16 18 10m6 3 4 2" stroke="#80b9ff" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <use xlink:href="#deployment" x="512" y="110" color="#009d8e"/>
+  <use xlink:href="#deployment" x="512" y="348" color="#f36c33"/>
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle" fill="#10294f" font-size="21" font-weight="bold">
+    <text x="96" y="380">store</text><text x="300" y="329">catalog</text>
+    <text x="512" y="210">catalog</text><text x="512" y="448">catalog-preview</text>
+    <g fill="#456387" font-size="16" font-weight="normal">
+      <text x="96" y="356">Ingress</text><text x="300" y="305">Service</text>
+      <text x="512" y="186">Deployment</text><text x="512" y="424">Deployment</text>
+    </g>
+    <g font-family="Menlo, Consolas, monospace" font-weight="normal" font-size="15">
+      <rect x="218" y="69" width="164" height="36" rx="7" fill="#fff" stroke="#a2bae9"/>
+      <text x="300" y="92" fill="#224eb2">app: catalog</text>
+      <path d="M300 105v30" stroke="#4776cd" stroke-width="1.6" stroke-dasharray="3 3"/>
+      <circle cx="300" cy="136" r="3" fill="#4776cd"/>
+    </g>
+  </g>
+</svg>
