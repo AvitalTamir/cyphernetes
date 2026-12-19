@@ -19,7 +19,7 @@ An agent can use the [read-only MCP server](docs/docs/mcp.md) to answer from [te
 
 [Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears.
 
-An agent can also ask which Services select no Pods and what connects to a particular Service in one `query_batch` call. In an [8,000-object trial](docs/docs/mcp.md#agent-comparison), both agents answered both questions correctly in one call. Cyphernetes used 99 tokens for the request and response, compared with 233 for `kubectl` and `jq`.
+Use `query_batch` for independent questions. In an [8,000-object trial](docs/docs/mcp.md#agent-comparison), one call found the Service with no Pods and every direct neighbor of another Service.
 
 To build from source and open a sample trace, run these commands from the repository root.
 
@@ -112,7 +112,7 @@ The last command fails because the Ingress gained a path to the preview Deployme
 
 ## Investigate with an MCP client
 
-Start a read-only server over stdio with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The client can inspect schemas, validate queries and explain which fields connect two resources. Add `--base ./before` in file mode to compare graphs. See [MCP setup, limits and a measured kubectl comparison](docs/docs/mcp.md).
+Start a [read-only MCP server](docs/docs/mcp.md) with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The server includes a [query guide](internal/mcpserver/queries.md) for agents at `cyphernetes://guide/queries`. Add `--base ./before` in file mode to compare graphs.
 
 ## Other ways to use Cyphernetes
 
