@@ -1,0 +1,28 @@
+name: Cyphernetes check
+description: Check rendered Kubernetes manifests against read-only Cyphernetes queries
+inputs:
+  path:
+    description: File or directory of rendered manifests
+    required: true
+  rules:
+    description: Directory containing the check queries
+    default: .cyphernetes
+  base:
+    description: Previous manifests to diff and exclude existing matches
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MANIFESTS: ${{ inputs.path }}
+        RULES: ${{ inputs.rules }}
+        BASE: ${{ inputs.base }}
+      run: |
+        bin="$RUNNER_TEMP/cyphernetes"
+        GOWORK=off go build -C "$GITHUB_ACTION_PATH" -o "$bin" ./cmd/cyphernetes
+        args=(--rules "$RULES")
+        if [[ -n "$BASE" ]]; then
+          "$bin" diff -- "$BASE" "$MANIFESTS"
+          args+=(--base "$BASE")
+        fi
+        "$bin" check "${args[@]}" -- "$MANIFESTS"

@@ -3,6 +3,8 @@ package core
 import (
 	"fmt"
 	"log"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -176,14 +178,14 @@ func (p *Parser) parseFirstClause() (Clause, error) {
 	}
 }
 
-// parseMatchClause parses: MATCH NodeRelationshipList (WHERE KeyValuePairs)?
+// parseMatchClause parses MATCH, its filters and any following OPTIONAL MATCH paths.
 func (p *Parser) parseMatchClause() (*MatchClause, error) {
 	if p.current.Type != MATCH {
 		return nil, fmt.Errorf("expected MATCH, got \"%v\"", p.current.Literal)
 	}
 	p.advance()
 
-	nodeRels, err := p.parseNodeRelationshipList()
+	nodeRels, err := p.parseNodeRelationshipList(true)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +194,9 @@ func (p *Parser) parseMatchClause() (*MatchClause, error) {
 	p.matchNodes = nodeRels.Nodes
 
 	// Track variables from the MATCH clause
-	p.trackMatchVariables(nodeRels.Nodes)
+	if err := p.trackMatchVariables(nodeRels.Nodes); err != nil {
+		return nil, err
+	}
 
 	// Validate that we don't have standalone anonymous nodes
 	if len(nodeRels.Nodes) == 1 && len(nodeRels.Relationships) == 0 {
@@ -211,11 +215,64 @@ func (p *Parser) parseMatchClause() (*MatchClause, error) {
 		}
 	}
 
-	return &MatchClause{
-		Nodes:         nodeRels.Nodes,
-		Relationships: nodeRels.Relationships,
-		ExtraFilters:  filters,
-	}, nil
+	match := &MatchClause{Nodes: nodeRels.Nodes, Relationships: nodeRels.Relationships, ExtraFilters: filters}
+	bounded := len(match.Relationships) == 1 && match.Relationships[0].MaxHops != 0
+	if p.current.Type == OPTIONAL {
+		if bounded || hasKindlessNodes(match.Nodes) {
+			return nil, fmt.Errorf("OPTIONAL MATCH requires a typed MATCH without bounded paths")
+		}
+		for _, filter := range extractKeyValuePairs(filters) {
+			name, _, _ := strings.Cut(filter.Key, ".")
+			if p.matchVariables[name] == nil {
+				return nil, fmt.Errorf("variable %q is not defined in MATCH", name)
+			}
+		}
+	}
+	for p.current.Type == OPTIONAL {
+		path, err := p.parseOptionalMatch()
+		if err != nil {
+			return nil, err
+		}
+		match.Optional = append(match.Optional, path)
+	}
+	if len(match.Optional) != 0 && p.current.Type == WHERE {
+		return nil, fmt.Errorf("place WHERE before OPTIONAL MATCH")
+	}
+	if (bounded || len(match.Optional) != 0) && p.current.Type != RETURN {
+		return nil, fmt.Errorf("bounded paths and OPTIONAL MATCH are read-only and must be followed by RETURN")
+	}
+	return match, nil
+}
+
+func (p *Parser) parseOptionalMatch() (*MatchClause, error) {
+	p.advance() // OPTIONAL
+	if p.current.Type != MATCH {
+		return nil, fmt.Errorf("expected MATCH after OPTIONAL")
+	}
+	p.advance()
+	path, err := p.parseNodeRelationshipList(false)
+	if err != nil {
+		return nil, err
+	}
+	if len(path.Relationships) == 0 || len(path.Nodes) != len(path.Relationships)+1 {
+		return nil, fmt.Errorf("OPTIONAL MATCH requires one connected path")
+	}
+	anchor := path.Nodes[0].ResourceProperties
+	bound := p.matchVariables[anchor.Name]
+	if bound == nil || path.Nodes[0].IsAnonymous || anchor.Kind != "" || anchor.Properties != nil {
+		return nil, fmt.Errorf("OPTIONAL MATCH must start with an existing variable without a kind or properties")
+	}
+	anchor.Kind = bound.ResourceProperties.Kind
+	for _, node := range path.Nodes[1:] {
+		props := node.ResourceProperties
+		if props.Kind == "" || p.matchVariables[props.Name] != nil {
+			return nil, fmt.Errorf("OPTIONAL MATCH requires a new typed node for %q", props.Name)
+		}
+		if !node.IsAnonymous {
+			p.matchVariables[props.Name] = node
+		}
+	}
+	return &MatchClause{Nodes: path.Nodes, Relationships: path.Relationships}, nil
 }
 
 // parseCreateClause parses: CREATE NodeRelationshipList
@@ -224,7 +281,7 @@ func (p *Parser) parseCreateClause() (*CreateClause, error) {
 	p.inCreate = true                     // Set flag
 	defer func() { p.inCreate = false }() // Reset when done
 
-	nodeList, err := p.parseNodeRelationshipList()
+	nodeList, err := p.parseNodeRelationshipList(false)
 	if err != nil {
 		return nil, err
 	}
@@ -236,9 +293,10 @@ func (p *Parser) parseCreateClause() (*CreateClause, error) {
 }
 
 // parseNodeRelationshipList parses node patterns and relationships
-func (p *Parser) parseNodeRelationshipList() (*NodeRelationshipList, error) {
+func (p *Parser) parseNodeRelationshipList(mainMatch bool) (*NodeRelationshipList, error) {
 	var nodes []*NodePattern
 	var relationships []*Relationship
+	bounded := false
 
 	debugLog("Parsing node relationship list, current token: %v", p.current.Literal)
 
@@ -266,6 +324,7 @@ func (p *Parser) parseNodeRelationshipList() (*NodeRelationshipList, error) {
 			}
 			rel.LeftNode = nodes[len(nodes)-1]
 			rel.RightNode = rightNode
+			bounded = bounded || rel.MaxHops != 0
 			relationships = append(relationships, rel)
 			nodes = append(nodes, rightNode)
 			continue
@@ -284,6 +343,9 @@ func (p *Parser) parseNodeRelationshipList() (*NodeRelationshipList, error) {
 		break
 	}
 
+	if bounded && (!mainMatch || len(nodes) != 2 || hasKindlessNodes(nodes)) {
+		return nil, fmt.Errorf("bounded paths require a single relationship between two typed nodes in MATCH")
+	}
 	return &NodeRelationshipList{
 		Nodes:         nodes,
 		Relationships: relationships,
@@ -483,6 +545,7 @@ func (p *Parser) advance() {
 func (p *Parser) parseRelationshipAndNode() (*Relationship, *NodePattern, error) {
 	var direction Direction
 	var resourceProps *ResourceProperties
+	var minHops, maxHops int
 
 	// Determine relationship direction and properties based on token type
 	switch p.current.Type {
@@ -494,26 +557,24 @@ func (p *Parser) parseRelationshipAndNode() (*Relationship, *NodePattern, error)
 		direction = Both
 	case REL_NOPROPS_NONE:
 		direction = None
-	case REL_BEGINPROPS_LEFT:
-		direction = Left
-		p.advance()
-		var err error
-		resourceProps, err = p.parseRelationshipProperties()
-		if err != nil {
-			return nil, nil, err
-		}
-		if p.current.Type != REL_ENDPROPS_NONE {
-			return nil, nil, fmt.Errorf("expected relationship end token, got \"%v\"", p.current.Literal)
-		}
-	case REL_BEGINPROPS_NONE:
+	case REL_BEGINPROPS_LEFT, REL_BEGINPROPS_NONE:
 		direction = Right
+		end := REL_ENDPROPS_RIGHT
+		if p.current.Type == REL_BEGINPROPS_LEFT {
+			direction, end = Left, REL_ENDPROPS_NONE
+		}
 		p.advance()
 		var err error
-		resourceProps, err = p.parseRelationshipProperties()
+		if p.current.Type == REL_HOPS || p.current.Literal == "*" {
+			minHops, maxHops, err = parseHopBounds(p.current.Literal)
+			p.advance()
+		} else {
+			resourceProps, err = p.parseRelationshipProperties()
+		}
 		if err != nil {
 			return nil, nil, err
 		}
-		if p.current.Type != REL_ENDPROPS_RIGHT {
+		if p.current.Type != end {
 			return nil, nil, fmt.Errorf("expected relationship end token, got \"%v\"", p.current.Literal)
 		}
 	default:
@@ -530,9 +591,24 @@ func (p *Parser) parseRelationshipAndNode() (*Relationship, *NodePattern, error)
 	rel := &Relationship{
 		ResourceProperties: resourceProps,
 		Direction:          direction,
+		MinHops:            minHops,
+		MaxHops:            maxHops,
 	}
 
 	return rel, rightNode, nil
+}
+
+func parseHopBounds(literal string) (int, int, error) {
+	start, end, ranged := strings.Cut(strings.TrimPrefix(literal, "*"), "..")
+	if !ranged {
+		end = start
+	}
+	low, errLow := strconv.Atoi(start)
+	high, errHigh := strconv.Atoi(end)
+	if errLow != nil || errHigh != nil || low < 1 || high > 5 || low > high {
+		return 0, 0, fmt.Errorf("expected [*N] or [*N..M] with 1 <= N <= M <= 5, got [%s]", literal)
+	}
+	return low, high, nil
 }
 
 // parseSetClause parses: SET KeyValuePairs
@@ -632,6 +708,7 @@ func (p *Parser) parseReturnClause() (*ReturnClause, error) {
 // parseReturnItems parses a list of return items
 func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 	var items []*ReturnItem
+	var hasAggregate, returnsAggregateNode bool
 
 	for {
 		var item ReturnItem
@@ -720,6 +797,11 @@ func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 			p.advance()
 		}
 
+		hasAggregate = hasAggregate || item.Aggregate != ""
+		returnsAggregateNode = returnsAggregateNode || nodeRef == "aggregate"
+		if hasAggregate && returnsAggregateNode {
+			return nil, fmt.Errorf("rename the variable \"aggregate\" to avoid a conflict with aggregate results")
+		}
 		items = append(items, &item)
 
 		if p.current.Type != COMMA {
@@ -830,7 +912,7 @@ func (p *Parser) parseFilters() ([]*Filter, error) {
 				return nil, fmt.Errorf("pattern-based filters in WHERE clause are not allowed when kindless nodes exist in the MATCH clause")
 			}
 
-			nodeRels, err := p.parseNodeRelationshipList()
+			nodeRels, err := p.parseNodeRelationshipList(false)
 			if err != nil {
 				return nil, err
 			}
@@ -1238,13 +1320,48 @@ func ValidateAnonymousNode(node *NodePattern, relationships []*Relationship) err
 	return fmt.Errorf("standalone anonymous node '()' is not allowed")
 }
 
-// Add after parseMatchClause
-func (p *Parser) trackMatchVariables(nodes []*NodePattern) {
+func sortedSelectors(props *Properties) []*Property {
+	return slices.SortedStableFunc(slices.Values(props.PropertyList), func(a, b *Property) int {
+		return strings.Compare(a.Key, b.Key)
+	})
+}
+
+// MATCH fetches each variable once. Share its kind and selectors across
+// occurrences so a later constraint cannot be lost, even before SET or DELETE.
+func (p *Parser) trackMatchVariables(nodes []*NodePattern) error {
 	for _, node := range nodes {
-		if !node.IsAnonymous && node.ResourceProperties != nil {
-			p.matchVariables[node.ResourceProperties.Name] = node
+		props := node.ResourceProperties
+		if node.IsAnonymous || props == nil {
+			continue
+		}
+		first := p.matchVariables[props.Name]
+		if first == nil {
+			p.matchVariables[props.Name] = node
+			continue
+		}
+		bound := first.ResourceProperties
+		if bound.Kind == "" {
+			bound.Kind = props.Kind
+		}
+		if bound.Properties == nil {
+			bound.Properties = props.Properties
+		} else if props.Properties != nil && !reflect.DeepEqual(sortedSelectors(bound.Properties), sortedSelectors(props.Properties)) {
+			return fmt.Errorf("variable %q has conflicting selectors, specify them together", props.Name)
 		}
 	}
+	// Keep explicit aliases until the provider can resolve them.
+	for _, node := range nodes {
+		props := node.ResourceProperties
+		if node.IsAnonymous || props == nil {
+			continue
+		}
+		bound := p.matchVariables[props.Name].ResourceProperties
+		if props.Kind == "" {
+			props.Kind = bound.Kind
+		}
+		props.Properties = bound.Properties
+	}
+	return nil
 }
 
 // Add new method to validate submatch patterns

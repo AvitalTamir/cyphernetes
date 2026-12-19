@@ -19,3 +19,6 @@ static/llms.txt
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+/static/playground/cyphernetes.wasm
+/static/playground/wasm_exec.js

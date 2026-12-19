@@ -1,5 +1,7 @@
 package core
 
+import "strings"
+
 type ResourceRelationship struct {
 	FromKind string
 	ToKind   string
@@ -22,6 +24,8 @@ const (
 	CronJobOwnPod                  RelationshipType = "CRONJOB_OWN_POD"
 	CronJobOwnJob                  RelationshipType = "CRONJOB_OWN_JOB"
 	ServiceHasEndpoints            RelationshipType = "SERVICE_HAS_ENDPOINTS"
+	ServiceHasEndpointSlice        RelationshipType = "SERVICE_HAS_ENDPOINTSLICE"
+	EndpointSliceTargetPod         RelationshipType = "ENDPOINTSLICE_TARGET_POD"
 	NetworkPolicyApplyPod          RelationshipType = "NETWORKPOLICY_APPLY_POD"
 	HPAScaleDeployment             RelationshipType = "HPA_SCALE_DEPLOYMENT"
 	RoleBindingReferenceRole       RelationshipType = "ROLEBINDING_REFERENCE_ROLE"
@@ -125,6 +129,26 @@ var relationshipRules = []RelationshipRule{
 				ComparisonType: ExactMatch,
 			},
 		},
+	},
+	{
+		KindA:        "endpointslices",
+		KindB:        "services",
+		Relationship: ServiceHasEndpointSlice,
+		MatchCriteria: []MatchCriterion{{
+			FieldA:         "$.metadata.labels.kubernetes\\.io/service-name",
+			FieldB:         "$.metadata.name",
+			ComparisonType: ExactMatch,
+		}},
+	},
+	{
+		KindA:        "endpointslices",
+		KindB:        "pods",
+		Relationship: EndpointSliceTargetPod,
+		MatchCriteria: []MatchCriterion{{
+			FieldA:         "$.endpoints[].targetRef.name",
+			FieldB:         "$.metadata.name",
+			ComparisonType: ExactMatch,
+		}},
 	},
 	{
 		KindA:        "networkpolicies",
@@ -232,6 +256,11 @@ var relationshipRules = []RelationshipRule{
 					},
 				},
 			},
+			{
+				FieldA:         "$.spec.defaultBackend.service.name",
+				FieldB:         "$.metadata.name",
+				ComparisonType: ExactMatch,
+			},
 		},
 	},
 	{
@@ -297,7 +326,7 @@ var relationshipRules = []RelationshipRule{
 		Relationship: ServiceExposeDeployment,
 		MatchCriteria: []MatchCriterion{
 			{
-				FieldA: "$.spec.selector.matchLabels",
+				FieldA: "$.spec.template.metadata.labels",
 				FieldB: "$.spec.selector",
 				DefaultProps: []DefaultProp{
 					{
@@ -383,4 +412,28 @@ var relationshipRules = []RelationshipRule{
 			},
 		},
 	},
+}
+
+// Pod specs in rendered manifests can reference a ConfigMap even when there is
+// no API server or OpenAPI schema to discover those references from.
+func init() {
+	for _, kind := range []string{"pods", "deployments", "statefulsets", "daemonsets", "replicasets", "jobs", "cronjobs"} {
+		spec := "$.spec.template.spec."
+		if kind == "pods" {
+			spec = "$.spec."
+		}
+		if kind == "cronjobs" {
+			spec = "$.spec.jobTemplate.spec.template.spec."
+		}
+		rule := RelationshipRule{KindA: kind, KindB: "configmaps", Relationship: RelationshipType("CONFIGMAP_INSPEC_" + strings.ToUpper(kind))}
+		for _, path := range []string{
+			"volumes[].configMap.name", "volumes[].projected.sources[].configMap.name",
+			"containers[].envFrom[].configMapRef.name", "containers[].env[].valueFrom.configMapKeyRef.name",
+			"initContainers[].envFrom[].configMapRef.name", "initContainers[].env[].valueFrom.configMapKeyRef.name",
+			"ephemeralContainers[].envFrom[].configMapRef.name", "ephemeralContainers[].env[].valueFrom.configMapKeyRef.name",
+		} {
+			rule.MatchCriteria = append(rule.MatchCriteria, MatchCriterion{FieldA: spec + path, FieldB: "$.metadata.name", ComparisonType: ExactMatch})
+		}
+		AddRelationshipRule(rule)
+	}
 }

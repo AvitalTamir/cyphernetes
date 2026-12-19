@@ -64,11 +64,16 @@ func TestFindRuleByRelationshipType(t *testing.T) {
 	}
 }
 
+func matchByCriterion(a, b map[string]interface{}, c MatchCriterion) bool {
+	rule := RelationshipRule{MatchCriteria: []MatchCriterion{c}}
+	return len(matchRelationshipPairs([]map[string]interface{}{a}, []map[string]interface{}{b}, rule, Right)) == 1
+}
+
 func TestMatchByCriteria(t *testing.T) {
 	tests := []struct {
 		name        string
-		resourceA   interface{}
-		resourceB   interface{}
+		resourceA   map[string]interface{}
+		resourceB   map[string]interface{}
 		criteria    []MatchCriterion
 		expectMatch bool
 	}{
@@ -265,48 +270,16 @@ func TestMatchContainsAll(t *testing.T) {
 	}
 }
 
-func TestApplyRelationshipRule(t *testing.T) {
-	tests := []struct {
-		name           string
-		resourcesA     []map[string]interface{}
-		resourcesB     []map[string]interface{}
-		rule           RelationshipRule
-		direction      Direction
-		expectedResult map[string]interface{}
-	}{
-		{
-			name: "Matching resources with Left direction",
-			resourcesA: []map[string]interface{}{
-				{"metadata": map[string]interface{}{"name": "resA1", "labels": map[string]interface{}{"app": "example"}}},
-				{"metadata": map[string]interface{}{"name": "resA2", "labels": map[string]interface{}{"app": "other"}}},
-			},
-			resourcesB: []map[string]interface{}{
-				{"metadata": map[string]interface{}{"name": "resB1"}, "spec": map[string]interface{}{"selector": map[string]interface{}{"matchLabels": map[string]interface{}{"app": "example"}}}},
-			},
-			rule: RelationshipRule{
-				Relationship:  "CONTAINS",
-				MatchCriteria: []MatchCriterion{{FieldA: "$.metadata.labels", FieldB: "$.spec.selector.matchLabels", ComparisonType: ContainsAll}},
-			},
-			direction: Left,
-			expectedResult: map[string]interface{}{
-				"right": []map[string]interface{}{
-					{"metadata": map[string]interface{}{"name": "resA1", "labels": map[string]interface{}{"app": "example"}}},
-				},
-				"left": []map[string]interface{}{
-					{"metadata": map[string]interface{}{"name": "resB1"}, "spec": map[string]interface{}{"selector": map[string]interface{}{"matchLabels": map[string]interface{}{"app": "example"}}}},
-				},
-			},
-		},
-		// Add more test cases for different scenarios and directions
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := applyRelationshipRule(tt.resourcesA, tt.resourcesB, tt.rule, tt.direction)
-			if !reflect.DeepEqual(result, tt.expectedResult) {
-				t.Errorf("Expected result: %+v, but got: %+v", tt.expectedResult, result)
-			}
-		})
+func TestMatchRelationshipPairsLeft(t *testing.T) {
+	type object = map[string]interface{}
+	a := object{"metadata": object{"name": "resA1", "labels": object{"app": "example"}}}
+	other := object{"metadata": object{"name": "resA2", "labels": object{"app": "other"}}}
+	b := object{"metadata": object{"name": "resB1"}, "spec": object{"selector": object{"matchLabels": object{"app": "example"}}}}
+	criterion := MatchCriterion{FieldA: "$.metadata.labels", FieldB: "$.spec.selector.matchLabels", ComparisonType: ContainsAll}
+	rule := RelationshipRule{MatchCriteria: []MatchCriterion{criterion}}
+	got := matchRelationshipPairs([]object{a, other}, []object{b}, rule, Left)
+	if !reflect.DeepEqual(got, []relationshipPair{{Left: b, Right: a, Criterion: criterion, Reversed: true}}) {
+		t.Errorf("unexpected relationship matches: %#v", got)
 	}
 }
 
@@ -557,8 +530,8 @@ relationships:
 func TestStringContainsComparison(t *testing.T) {
 	tests := []struct {
 		name        string
-		resourceA   interface{}
-		resourceB   interface{}
+		resourceA   map[string]interface{}
+		resourceB   map[string]interface{}
 		criterion   MatchCriterion
 		expectMatch bool
 	}{

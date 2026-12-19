@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
-	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/openapi"
 	_ "k8s.io/client-go/plugin/pkg/client/auth/oidc"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -45,7 +46,8 @@ type APIServerProvider struct {
 	dynamicClient      dynamic.Interface
 	gvrCache           map[string]schema.GroupVersionResource
 	gvrCacheMutex      sync.RWMutex
-	openAPIDoc         *openapi_v3.Document
+	openAPIMutex       sync.Mutex
+	openAPIGroups      map[string]*schemaGroup
 	requestChannel     chan *apiRequest
 	semaphore          chan struct{}
 	resourceMutex      sync.RWMutex
@@ -221,7 +223,6 @@ func (p *APIServerProvider) GetK8sResources(kind, fieldSelector, labelSelector, 
 func (p *APIServerProvider) processRequests() {
 	for request := range p.requestChannel {
 		p.semaphore <- struct{}{} // Acquire token
-		time.Sleep(10 * time.Millisecond)
 		list, err := p.fetchResources(request.kind, request.fieldSelector, request.labelSelector, request.namespace)
 		<-p.semaphore // Release token
 		request.responseChan <- &apiResponse{result: list, err: err}
@@ -310,8 +311,8 @@ func (p *APIServerProvider) FindGVR(kind string) (schema.GroupVersionResource, e
 
 	// If kind contains dots (but not starting with core.), treat it as a fully qualified name
 	if strings.Contains(kind, ".") {
-		// Try exact match only
-		if gvr, ok := p.gvrCache[kind]; ok {
+		// Graph keys use the original Kind case, including for custom resources.
+		if gvr, ok := p.gvrCache[strings.ToLower(kind)]; ok {
 			return gvr, nil
 		}
 		return schema.GroupVersionResource{}, fmt.Errorf("resource %q not found", kind)
@@ -389,7 +390,7 @@ func (p *APIServerProvider) DeleteK8sResources(kind, name, namespace string, dry
 	var deleteErr error
 	if namespace != "" && isNamespaced {
 		deleteErr = p.dynamicClient.Resource(gvr).Namespace(namespace).Delete(context.TODO(), name, deleteOpts)
-		if deleteErr == nil {
+		if deleteErr == nil && !p.quietMode {
 			if dryRun {
 				fmt.Printf("Dry run mode: would delete %s/%s\n", strings.ToLower(kind), name)
 			} else {
@@ -441,7 +442,7 @@ func (p *APIServerProvider) CreateK8sResource(kind, name, namespace string, body
 	if namespace != "" && isNamespaced {
 		metadata["namespace"] = namespace
 		_, err = p.dynamicClient.Resource(gvr).Namespace(namespace).Create(context.TODO(), unstructuredObj, createOpts)
-		if err == nil {
+		if err == nil && !p.quietMode {
 			if dryRun {
 				fmt.Printf("\nDry run mode: would create %s/%s", strings.ToLower(kind), name)
 			} else {
@@ -600,12 +601,7 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 						return fmt.Errorf("error applying container merge patch: %v", err)
 					}
 
-					if dryRun {
-						fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-					} else {
-						fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-					}
-
+					p.reportPatch(kind, name, namespace, dryRun)
 					return nil
 				}
 			}
@@ -663,12 +659,7 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 					return fmt.Errorf("error applying merge patch: %v", err)
 				}
 
-				if dryRun {
-					fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-				} else {
-					fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
-				}
-
+				p.reportPatch(kind, name, namespace, dryRun)
 				return nil
 			}
 		}
@@ -794,201 +785,137 @@ func (p *APIServerProvider) PatchK8sResource(kind, name, namespace string, patch
 		}
 	}
 
+	p.reportPatch(kind, name, namespace, dryRun)
+	return nil
+}
+
+func (p *APIServerProvider) reportPatch(kind, name, namespace string, dryRun bool) {
+	if p.quietMode {
+		return
+	}
 	if dryRun {
 		fmt.Printf("Dry run mode: would patch %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
 	} else {
 		fmt.Printf("Patched %s/%s in namespace %s\n", strings.ToLower(kind), name, namespace)
 	}
-
-	return nil
 }
 
-type GroupVersion interface {
-	Schema(contentType string) ([]byte, error)
+type GroupVersion = openapi.GroupVersion
+
+// Each OpenAPI v3 document describes one group/version. Cache only successful
+// reads so a transient API failure can be retried on the next query.
+type schemaGroup struct {
+	source GroupVersion
+	mu     sync.Mutex
+	specs  map[string][]string
+}
+
+func (p *APIServerProvider) schemaGroups() (map[string]*schemaGroup, error) {
+	p.openAPIMutex.Lock()
+	defer p.openAPIMutex.Unlock()
+	if p.openAPIGroups == nil {
+		paths, err := p.clientset.Discovery().OpenAPIV3().Paths()
+		if err != nil {
+			return nil, fmt.Errorf("failed to retrieve OpenAPI paths: %w", err)
+		}
+		p.openAPIGroups = make(map[string]*schemaGroup, len(paths))
+		for path, source := range paths {
+			p.openAPIGroups[path] = &schemaGroup{source: source}
+		}
+	}
+	return p.openAPIGroups, nil
+}
+
+func (g *schemaGroup) load() (map[string][]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.specs == nil {
+		data, err := g.source.Schema(openapi.ContentTypeOpenAPIV3PB)
+		if err != nil {
+			return nil, err
+		}
+		var doc openapi_v3.Document
+		if err := proto.Unmarshal(data, &doc); err != nil {
+			return nil, err
+		}
+		g.specs = schemaFields(&doc)
+	}
+	return g.specs, nil
+}
+
+// GetOpenAPIResourceSpecsForKind loads only the kind's group/version, including
+// local definitions referenced by its schemas.
+func (p *APIServerProvider) GetOpenAPIResourceSpecsForKind(kind string) (map[string][]string, error) {
+	gvr, err := p.findGVRForResourceOperation(kind)
+	if err != nil {
+		return nil, err
+	}
+	path := "apis/" + gvr.GroupVersion().String()
+	if gvr.Group == "" {
+		path = "api/" + gvr.Version
+	}
+	groups, err := p.schemaGroups()
+	if err != nil {
+		return nil, err
+	}
+	group := groups[path]
+	if group == nil {
+		return nil, fmt.Errorf("no OpenAPI schema for %s", path)
+	}
+	specs, err := group.load()
+	if err != nil {
+		return nil, fmt.Errorf("loading OpenAPI schema for %s: %w", path, err)
+	}
+	return cloneSpecs(specs), nil
+}
+
+func cloneSpecs(specs map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(specs))
+	for name, fields := range specs {
+		out[name] = slices.Clone(fields)
+	}
+	return out
 }
 
 func (p *APIServerProvider) GetOpenAPIResourceSpecs() (map[string][]string, error) {
-	if p.openAPIDoc == nil {
-		// Get OpenAPI V3 client
-		openAPIV3Client := p.clientset.Discovery().OpenAPIV3()
-
-		// Get the OpenAPI V3 paths
-		paths, err := openAPIV3Client.Paths()
-		if err != nil {
-			return nil, fmt.Errorf("failed to retrieve OpenAPI paths: %v", err)
-		}
-
-		// Initialize openAPIDoc
-		p.openAPIDoc = &openapi_v3.Document{
-			Components: &openapi_v3.Components{
-				Schemas: &openapi_v3.SchemasOrReferences{
-					AdditionalProperties: []*openapi_v3.NamedSchemaOrReference{},
-				},
-			},
-		}
-
-		totalPaths := len(paths)
-
-		// Create channels for work distribution and results collection
-		type schemaResult struct {
-			bytes []byte
-			index int
-		}
-
-		// Create a slice to preserve order
-		pathSlice := make([]GroupVersion, 0, len(paths))
-		for _, path := range paths {
-			pathSlice = append(pathSlice, path)
-		}
-
-		// Adjust to a more conservative number of workers
-		numWorkers := runtime.NumCPU() // Just use number of CPUs instead of *2
-
-		// Use smaller buffer sizes
-		workChan := make(chan struct {
-			path  GroupVersion
-			index int
-		}, len(pathSlice))
-		resultChan := make(chan schemaResult, len(pathSlice))
-		progressChan := make(chan int, len(pathSlice))
-
-		// Feed the work channel
-		for i, path := range pathSlice {
-			workChan <- struct {
-				path  GroupVersion
-				index int
-			}{path, i}
-		}
-		close(workChan)
-
-		// Progress tracking goroutine
-		go func() {
-			processed := 0
-			if !p.quietMode {
-				fmt.Print("\n🧠 Resolving schemas [")
-			}
-			for range progressChan {
-				processed++
-				progress := (processed * 100) / len(pathSlice)
-				if !p.quietMode {
-					fmt.Printf("\r🧠 Resolving schemas [%-25s] %d%%", strings.Repeat("=", progress/4), progress)
-				}
-			}
-			if !p.quietMode {
-				fmt.Print("\r")
-			}
-		}()
-
-		// Create worker pool
-		var wg sync.WaitGroup
-		for i := 0; i < numWorkers; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for work := range workChan {
-					time.Sleep(10 * time.Millisecond) // Add small delay between requests
-					schemaBytes, err := work.path.Schema("application/com.github.proto-openapi.spec.v3@v1.0+protobuf")
-
-					// Get the schema name from the path
-					pathStr := fmt.Sprintf("%v", work.path)
-
-					if err != nil {
-						if !strings.Contains(err.Error(), "the backend attempted to redirect this request") {
-							if !p.quietMode {
-								fmt.Printf("\nError getting schema %s: %v\n", pathStr, err)
-							}
-						}
-						progressChan <- 1
-						continue
-					}
-
-					resultChan <- schemaResult{bytes: schemaBytes, index: work.index}
-					progressChan <- 1
-				}
-			}()
-		}
-
-		// Start a goroutine to close channels when all workers are done
-		go func() {
-			wg.Wait()
-			close(resultChan)
-			close(progressChan)
-		}()
-
-		// Collect results in order
-		schemasBytes := make([][]byte, totalPaths)
-		p.openAPIDoc.Components.Schemas.AdditionalProperties = make([]*openapi_v3.NamedSchemaOrReference, 0, totalPaths)
-
-		for result := range resultChan {
-			schemasBytes[result.index] = result.bytes
-		}
-
-		// Process schemas in batches
-		const batchSize = 10
-		for i := 0; i < len(schemasBytes); i += batchSize {
-			end := i + batchSize
-			if end > len(schemasBytes) {
-				end = len(schemasBytes)
-			}
-
-			var wg sync.WaitGroup
-			for j := i; j < end; j++ {
-				if len(schemasBytes[j]) == 0 {
-					continue
-				}
-				wg.Add(1)
-				go func(schemaBytes []byte) {
-					defer wg.Done()
-					tempDoc := &openapi_v3.Document{}
-					if err := proto.Unmarshal(schemaBytes, tempDoc); err != nil {
-						return
-					}
-					// Use a mutex when appending to shared slice
-					if tempDoc.Components != nil && tempDoc.Components.Schemas != nil {
-						p.openAPIDoc.Components.Schemas.AdditionalProperties = append(
-							p.openAPIDoc.Components.Schemas.AdditionalProperties,
-							tempDoc.Components.Schemas.AdditionalProperties...,
-						)
-					}
-				}(schemasBytes[j])
-			}
-			wg.Wait()
-		}
+	groups, err := p.schemaGroups()
+	if err != nil {
+		return nil, err
 	}
+	// Fetch in parallel, then merge shared definitions in a stable order.
+	paths := slices.Sorted(maps.Keys(groups))
+	type result struct {
+		specs map[string][]string
+		err   error
+	}
+	results := make([]result, len(paths))
+	workers := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, path := range paths {
+		workers <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-workers }()
+			results[i].specs, results[i].err = groups[path].load()
+		}()
+	}
+	wg.Wait()
 
-	// Process schemas into field paths
-	processed := 0
 	specs := make(map[string][]string)
-	if p.openAPIDoc.Components != nil && p.openAPIDoc.Components.Schemas != nil {
-		// Create a cache for visited schemas to avoid reprocessing
-		schemaCache := make(map[string][]string)
-
-		for _, schemaEntry := range p.openAPIDoc.Components.Schemas.AdditionalProperties {
-			resourceName := schemaEntry.Name
-			schema := schemaEntry.Value.GetSchema()
-			if schema != nil {
-				// Check if we've already processed this schema
-				if cachedFields, ok := schemaCache[resourceName]; ok {
-					specs[resourceName] = cachedFields
-					continue
-				}
-
-				visited := make(map[string][]string)
-				fields := p.parseSchema(schema, "", visited, "")
-				specs[resourceName] = fields
-
-				// Cache the result
-				schemaCache[resourceName] = fields
-			}
-
-			processed++
+	var failures []error
+	for i, group := range results {
+		if group.err != nil {
+			failures = append(failures, fmt.Errorf("loading OpenAPI schema for %s: %w", paths[i], group.err))
+			continue
 		}
+		maps.Copy(specs, group.specs)
 	}
-	if !p.quietMode {
-		fmt.Printf("\r ✔️ Resolving schemas (%v processed)                    \n", processed)
+	// An unavailable optional API must not hide successful groups.
+	if len(failures) > 0 && len(failures) == len(paths) {
+		return nil, errors.Join(failures...)
 	}
-
-	return specs, nil
+	return cloneSpecs(specs), nil
 }
 
 // Helper function to convert interface{} to *unstructured.Unstructured
@@ -1009,155 +936,57 @@ func toUnstructured(obj interface{}) (*unstructured.Unstructured, error) {
 	}
 }
 
-// Add the parseSchema method and its helpers
-func (p *APIServerProvider) parseSchema(schema *openapi_v3.Schema, prefix string, visited map[string][]string, parentType string) []string {
-	var fields []string
-
-	// Check if we've already visited this schema
-	schemaKey := fmt.Sprintf("%p", schema)
-	if visitedFields, ok := visited[schemaKey]; ok {
-		return visitedFields
+func schemaFields(doc *openapi_v3.Document) map[string][]string {
+	definitions := make(map[string]*openapi_v3.SchemaOrReference)
+	for _, entry := range doc.GetComponents().GetSchemas().GetAdditionalProperties() {
+		definitions[entry.Name] = entry.Value
 	}
 
-	// Mark as visited with empty slice to prevent infinite recursion
-	visited[schemaKey] = []string{}
-
-	// If this is a top-level object, look for the ObjectMeta schema
-	if prefix == "" {
-		metadataSchema := p.resolveReference("#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta")
-		if metadataSchema != nil {
-			metadataFields := p.parseSchema(metadataSchema, "metadata", visited, "object")
-			fields = append(fields, metadataFields...)
-		}
-	}
-
-	// Handle allOf schemas
-	if len(schema.AllOf) > 0 {
-		for _, subSchemaOrRef := range schema.AllOf {
-			var subSchema *openapi_v3.Schema
-			if ref := subSchemaOrRef.GetReference(); ref != nil && ref.XRef != "" {
-				subSchema = p.resolveReference(ref.XRef)
-			} else {
-				subSchema = subSchemaOrRef.GetSchema()
+	specs := make(map[string][]string, len(definitions))
+	for name, root := range definitions {
+		var fields []string
+		// Only skip cycles on the current path. A definition can be reused
+		// under multiple fields, each with its own prefix.
+		visiting := make(map[*openapi_v3.SchemaOrReference]bool)
+		var walk func(*openapi_v3.SchemaOrReference, string)
+		walk = func(ref *openapi_v3.SchemaOrReference, prefix string) {
+			if ref == nil || visiting[ref] {
+				return
 			}
-
-			if subSchema != nil {
-				subFields := p.parseSchema(subSchema, prefix, visited, parentType)
-				fields = append(fields, subFields...)
+			visiting[ref] = true
+			defer delete(visiting, ref)
+			if key := ref.GetReference().GetXRef(); key != "" {
+				walk(definitions[strings.TrimPrefix(key, "#/components/schemas/")], prefix)
+				return
 			}
-		}
-	}
-
-	if schema.Type == "object" && schema.Properties != nil {
-		for _, prop := range schema.Properties.AdditionalProperties {
-			fieldName := prop.Name
-			fieldPath := fieldName
-			if prefix != "" {
-				fieldPath = prefix + "." + fieldName
+			s := ref.GetSchema()
+			for _, child := range s.GetAllOf() {
+				walk(child, prefix)
 			}
-
-			// Add the current field path
-			fields = append(fields, fieldPath)
-
-			// Handle reference or schema
-			var propSchema *openapi_v3.Schema
-			if ref := prop.Value.GetReference(); ref != nil && ref.XRef != "" {
-				propSchema = p.resolveReference(ref.XRef)
-			} else {
-				propSchema = prop.Value.GetSchema()
-			}
-
-			if propSchema != nil {
-				// Handle arrays - add this section
-				if propSchema.Type == "array" && propSchema.Items != nil && len(propSchema.Items.SchemaOrReference) > 0 {
-					var itemSchema *openapi_v3.Schema
-					if ref := propSchema.Items.SchemaOrReference[0].GetReference(); ref != nil && ref.XRef != "" {
-						itemSchema = p.resolveReference(ref.XRef)
-					} else {
-						itemSchema = propSchema.Items.SchemaOrReference[0].GetSchema()
-					}
-
-					if itemSchema != nil {
-						arrayPath := fieldPath + "[]"
-						fields = append(fields, arrayPath)
-						// Recursively process array item schema
-						arrayFields := p.parseSchema(itemSchema, arrayPath, visited, "array")
-						fields = append(fields, arrayFields...)
-					}
+			for _, prop := range s.GetProperties().GetAdditionalProperties() {
+				path := prop.Name
+				if prefix != "" {
+					path = prefix + "." + path
 				}
-
-				// Continue with normal nested field processing
-				nestedFields := p.parseSchema(propSchema, fieldPath, visited, "object")
-				fields = append(fields, nestedFields...)
+				fields = append(fields, path)
+				walk(prop.Value, path)
+			}
+			if items := s.GetItems().GetSchemaOrReference(); len(items) > 0 {
+				fields = append(fields, prefix+"[]")
+				walk(items[0], prefix+"[]")
+			}
+			if extra := s.GetAdditionalProperties().GetSchemaOrReference(); extra != nil {
+				walk(extra, prefix+"{}")
 			}
 		}
-	}
 
-	// Handle array items
-	if schema.Type == "array" && schema.Items != nil && len(schema.Items.SchemaOrReference) > 0 {
-		var itemSchema *openapi_v3.Schema
-		if ref := schema.Items.SchemaOrReference[0].GetReference(); ref != nil && ref.XRef != "" {
-			itemSchema = p.resolveReference(ref.XRef)
-			if itemSchema == nil {
-				itemSchema = schema.Items.SchemaOrReference[0].GetSchema()
-			}
-		} else {
-			itemSchema = schema.Items.SchemaOrReference[0].GetSchema()
+		walk(root, "")
+		if !slices.Contains(fields, "metadata.name") {
+			walk(definitions["io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"], "metadata")
 		}
-
-		if itemSchema != nil {
-			arrayPath := prefix + "[]"
-			fields = append(fields, arrayPath)
-			arrayFields := p.parseSchema(itemSchema, arrayPath, visited, "array")
-			fields = append(fields, arrayFields...)
-		}
+		specs[name] = fields
 	}
-
-	// Handle additionalProperties (maps)
-	if schema.AdditionalProperties != nil {
-		if addPropSchemaOrRef := schema.AdditionalProperties.GetSchemaOrReference(); addPropSchemaOrRef != nil {
-			var addPropSchema *openapi_v3.Schema
-			if ref := addPropSchemaOrRef.GetReference(); ref != nil && ref.XRef != "" {
-				addPropSchema = p.resolveReference(ref.XRef)
-			} else {
-				addPropSchema = addPropSchemaOrRef.GetSchema()
-			}
-
-			if addPropSchema != nil {
-				mapPath := prefix + "{}"
-				nestedFields := p.parseSchema(addPropSchema, mapPath, visited, parentType)
-				fields = append(fields, nestedFields...)
-			}
-		}
-	}
-
-	// Store the fields in visited map
-	visited[schemaKey] = fields
-	return fields
-}
-
-func (p *APIServerProvider) resolveReference(ref string) *openapi_v3.Schema {
-	// Remove the #/components/schemas/ prefix if present
-	ref = strings.TrimPrefix(ref, "#/components/schemas/")
-
-	if p.openAPIDoc == nil || p.openAPIDoc.Components == nil || p.openAPIDoc.Components.Schemas == nil {
-		return nil
-	}
-
-	// Look for the referenced schema
-	for _, schemaEntry := range p.openAPIDoc.Components.Schemas.AdditionalProperties {
-		if schemaEntry.Name == ref {
-			if schema := schemaEntry.Value.GetSchema(); schema != nil {
-				return schema
-			}
-			if ref := schemaEntry.Value.GetReference(); ref != nil {
-				// Handle nested references
-				return p.resolveReference(ref.XRef)
-			}
-		}
-	}
-
-	return nil
+	return specs
 }
 
 // Add this method to implement the Provider interface
@@ -1213,6 +1042,9 @@ func (p *APIServerProvider) initGVRCache() error {
 	if p.gvrCache == nil {
 		p.gvrCache = make(map[string]schema.GroupVersionResource)
 	}
+	if p.namespacedCache == nil {
+		p.namespacedCache = make(map[string]bool)
+	}
 
 	resources, err := p.clientset.Discovery().ServerPreferredResources()
 	if err != nil {
@@ -1235,6 +1067,7 @@ func (p *APIServerProvider) initGVRCache() error {
 				Version:  gv.Version,
 				Resource: r.Name,
 			}
+			p.namespacedCache[fmt.Sprintf("%s/%s/%s", gv.Group, gv.Version, r.Name)] = r.Namespaced
 
 			// Exclude internal resources like bindings, tokenreviews etc. which has only `create` verb
 			// and does not include `get` or `list` as they cannot be queried.
@@ -1256,9 +1089,13 @@ func (p *APIServerProvider) initGVRCache() error {
 			}
 
 			// Store fully qualified names
-			if gv.Group != "" {
+			if gv.Group == "" {
+				// Another group can claim every unqualified alias, e.g. events.k8s.io.
+				p.gvrCache["core."+r.Name] = gvr
+			} else {
 				// Store resource.group format
 				p.gvrCache[r.Name+"."+gv.Group] = gvr
+				p.gvrCache[strings.ToLower(r.Kind)+"."+gv.Group] = gvr
 				if r.SingularName != "" {
 					p.gvrCache[r.SingularName+"."+gv.Group] = gvr
 				}

@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,17 +12,32 @@ import (
 )
 
 func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, opts ...ExecuteOption) (QueryResult, error) {
-	state := newExecutionState()
-	state.dryRun = resolveExecuteOptions(opts).dryRun
-	return q.executeSingleQuery(ast, namespace, state)
+	return q.execute(ast, namespace, nil, opts...)
 }
 
-func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState) (QueryResult, error) {
+func (q *QueryExecutor) execute(ast *Expression, namespace string, original []*NodePattern, opts ...ExecuteOption) (QueryResult, error) {
+	state := newExecutionState()
+	options := resolveExecuteOptions(opts)
+	state.dryRun = options.dryRun
+	state.evidence = options.evidence
+	result, err := q.executeSingleQuery(ast, namespace, state, original)
+	if err == nil && options.paths != nil {
+		for _, row := range state.rows {
+			*options.paths = append(*options.paths, row.path())
+		}
+	}
+	return result, err
+}
+
+func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState, original []*NodePattern) (QueryResult, error) {
 	if ast == nil {
 		return QueryResult{}, fmt.Errorf("empty query: ast cannot be nil")
 	}
 
 	state.namespace = namespace
+	if len(ast.Clauses) == 2 {
+		state.pathPage, _ = ast.Clauses[1].(*ReturnClause)
+	}
 	executionConfigMu.Lock()
 	if AllNamespaces {
 		state.namespace = ""
@@ -41,33 +57,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 	for _, clause := range ast.Clauses {
 		switch c := clause.(type) {
 		case *MatchClause:
-			// Store the nodes from the match clause
-			state.matchNodes = c.Nodes
-
-			var filteringOccurred bool
-			filteredResults := make(map[string][]map[string]interface{})
-
-			for i := 0; i < len(c.Relationships)*2; i++ {
-				filteringOccurred = false
-				for _, rel := range c.Relationships {
-					filtered, err := q.processRelationship(rel, c, results, filteredResults, state)
-					if err != nil {
-						return *results, err
-					}
-					filteringOccurred = filteringOccurred || filtered
-				}
-				if !filteringOccurred {
-					break
-				}
-				// Update resultMap with filtered results for the next pass
-				for k, v := range filteredResults {
-					state.setResources(k, v)
-				}
-			}
-
-			// Process nodes
-			err := q.processNodes(c, results, state)
-			if err != nil {
+			if err := q.match(c, state); err != nil {
 				return *results, err
 			}
 
@@ -174,7 +164,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 				foreignNode.ResourceProperties.Kind = foreignKind
 
-				var relType RelationshipType
+				var rule RelationshipRule
 				targetGVR, err := q.findGVR(node.ResourceProperties.Kind)
 				if err != nil {
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
@@ -192,21 +182,21 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
 				}
 
-				for _, resourceRelationship := range relationshipRules {
-					if (strings.EqualFold(targetGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindB)) ||
-						(strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(targetGVR.Resource, resourceRelationship.KindB)) {
-						relType = resourceRelationship.Relationship
+				rules, err := q.RelationshipRules()
+				if err != nil {
+					return *results, err
+				}
+				target, foreign := ruleResource(targetGVR), ruleResource(foreignGVR)
+				for _, resourceRelationship := range rules {
+					if (strings.EqualFold(target, resourceRelationship.KindA) && strings.EqualFold(foreign, resourceRelationship.KindB)) ||
+						(strings.EqualFold(foreign, resourceRelationship.KindA) && strings.EqualFold(target, resourceRelationship.KindB)) {
+						rule = resourceRelationship
 					}
 				}
 
-				if relType == "" {
+				if rule.Relationship == "" {
 					// no relationship type found, error out
-					return *results, fmt.Errorf("relationship type not found between %s and %s", targetGVR.Resource, foreignGVR.Resource)
-				}
-
-				rule, err := findRuleByRelationshipType(relType)
-				if err != nil {
-					return *results, fmt.Errorf("error determining relationship type >> %s", err)
+					return *results, fmt.Errorf("relationship type not found between %s and %s", target, foreign)
 				}
 
 				// Now according to which is the node that needs to be created, we'll construct the spec from the node properties and from the relevant part of the spec that's defined in the relationship
@@ -218,7 +208,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				var defaultPropFields []string
 				var foreignDefaultPropFields []string
 
-				if rule.KindA == targetGVR.Resource {
+				if strings.EqualFold(rule.KindA, target) {
 					criteriaField = rule.MatchCriteria[0].FieldA
 					foreignCriteriaField = rule.MatchCriteria[0].FieldB
 
@@ -228,7 +218,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 						foreignDefaultPropFields = append(foreignDefaultPropFields, prop.FieldB)
 					}
 
-				} else if rule.KindA == foreignGVR.Resource {
+				} else if strings.EqualFold(rule.KindA, foreign) {
 					criteriaField = rule.MatchCriteria[0].FieldB
 					foreignCriteriaField = rule.MatchCriteria[0].FieldA
 
@@ -246,8 +236,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				if node.ResourceProperties.JsonData != "" {
 					err = json.Unmarshal([]byte(node.ResourceProperties.JsonData), &resourceTemplate)
 					if err != nil {
-						fmt.Println("Error unmarshalling node JsonData: ", err)
-						return *results, err
+						return *results, fmt.Errorf("unmarshalling CREATE data: %w", err)
 					}
 				} else {
 					resourceTemplate = make(map[string]interface{})
@@ -262,6 +251,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					foreignFields := append([]string{foreignCriteriaField}, foreignDefaultPropFields...)
 
 					for i, jsonpath := range fields {
+						if i == 0 && foreignFields[i] == "" {
+							return *results, fmt.Errorf("missing relationship field for %s", foreignNode.ResourceProperties.Name)
+						}
 						var value interface{}
 						if foreignFields[i] != "" {
 							foreignPath := strings.Split(strings.TrimPrefix(foreignFields[i], "$."), ".")
@@ -270,6 +262,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 							currentForeignPart := foreignSpec
 							for _, part := range foreignPath {
 								if currentForeignPart[part] == nil {
+									if i == 0 {
+										return *results, fmt.Errorf("missing relationship field %s on %s", foreignFields[i], foreignNode.ResourceProperties.Name)
+									}
 									// no default in foreign node, assign the relationship default if exists
 									value = rule.MatchCriteria[0].DefaultProps[i-1].Default
 									break
@@ -379,8 +374,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					var resourceTemplate map[string]interface{}
 					err := json.Unmarshal([]byte(node.ResourceProperties.JsonData), &resourceTemplate)
 					if err != nil {
-						fmt.Println("Error unmarshalling node JsonData: ", err)
-						return *results, err
+						return *results, fmt.Errorf("unmarshalling CREATE data: %w", err)
 					}
 
 					name := getTargetK8sResourceName(resourceTemplate, node.ResourceProperties.Name, "")
@@ -403,6 +397,10 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 			}
 
 		case *ReturnClause:
+			if original != nil {
+				state.mergeBranches(original)
+				original = nil
+			}
 			nodeIds := []string{}
 			for _, item := range c.Items {
 				// generate a unique list of nodeIds
@@ -412,13 +410,14 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 			}
 
+			items := slices.Clone(c.Items)
 			// Add a "name" property to each node
 			for _, nodeId := range nodeIds {
 				metadataNamePath := strings.Join([]string{nodeId, "metadata.name"}, ".")
-				c.Items = append(c.Items, &ReturnItem{JsonPath: metadataNamePath, Alias: "name"})
+				items = append(items, &ReturnItem{JsonPath: metadataNamePath, Alias: "name"})
 			}
 
-			for _, item := range c.Items {
+			for _, item := range items {
 				nodeId := strings.Split(item.JsonPath, ".")[0]
 				resources, ok := state.getResources(nodeId)
 				if !ok {
@@ -445,6 +444,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					results.Data[nodeId] = []interface{}{}
 				}
 				var aggregateResult interface{}
+				if strings.EqualFold(item.Aggregate, "COUNT") {
+					aggregateResult = 0
+				}
 
 				for idx, resource := range resources {
 					// Ensure that the results.Data[nodeId] slice has enough elements to store the current resource.
@@ -463,9 +465,6 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 
 					switch strings.ToUpper(item.Aggregate) {
 					case "COUNT":
-						if aggregateResult == nil {
-							aggregateResult = 0
-						}
 						aggregateResult = aggregateResult.(int) + 1
 					case "SUM":
 						if result != nil {
@@ -723,11 +722,18 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 							} else if len(pathParts) > 1 {
 								// Restore nested structure
 								nestedMap := currentMap
-								for i := 0; i < len(pathParts)-1; i++ {
-									if _, exists := nestedMap[pathParts[i]]; !exists {
-										nestedMap[pathParts[i]] = make(map[string]interface{})
+								for _, part := range pathParts[:len(pathParts)-1] {
+									// An earlier projection can point into the source object.
+									// Copy this level before adding a sibling field.
+									value := nestedMap[part]
+									child, ok := value.(map[string]any)
+									if value != nil && !ok {
+										return *results, fmt.Errorf("conflicting RETURN fields at %q", part)
 									}
-									nestedMap = nestedMap[pathParts[i]].(map[string]interface{})
+									next := make(map[string]any, len(child)+1)
+									maps.Copy(next, child)
+									nestedMap[part] = next
+									nestedMap = next
 								}
 								nestedMap[pathParts[len(pathParts)-1]] = result
 								continue
@@ -759,109 +765,17 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 			}
 
-			// Apply ORDER BY, LIMIT, and SKIP if specified
-			if len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
-				err := q.applyColumnarOperations(c, results, state)
-				if err != nil {
-					return *results, fmt.Errorf("error applying columnar operations: %w", err)
-				}
+			if state.optional || len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
+				state.page(c, results, nodeIds)
 			}
 
 		default:
 			return *results, fmt.Errorf("unknown clause type: %T", c)
 		}
 	}
-	// build the graph
-	q.buildGraph(results)
+	if original != nil { // SET or DELETE without RETURN
+		state.mergeBranches(original)
+	}
+	results.Graph = buildGraph(state.rows)
 	return *results, nil
-}
-
-// applyColumnarOperations converts QueryResult to columnar format, applies operations, and converts back
-func (q *QueryExecutor) applyColumnarOperations(c *ReturnClause, results *QueryResult, state *executionState) error {
-	// Convert results to columnar format
-	columnarData := NewColumnarData()
-
-	nodeIds := []string{}
-	nodeSizes := make(map[string]int)
-
-	// Get all node IDs and their sizes
-	for nodeId, nodeData := range results.Data {
-		if nodeId == "aggregate" {
-			continue
-		}
-		nodeIds = append(nodeIds, nodeId)
-		if nodeDataSlice, ok := nodeData.([]interface{}); ok {
-			nodeSizes[nodeId] = len(nodeDataSlice)
-		}
-	}
-
-	if state.hasPatternRows() {
-		// Process as pattern matches - each index across all nodes forms one pattern
-		maxSize := 0
-		for _, size := range nodeSizes {
-			if size > maxSize {
-				maxSize = size
-			}
-		}
-
-		// For each pattern index, add all related resources
-		for patternIdx := 0; patternIdx < maxSize; patternIdx++ {
-			for _, nodeId := range nodeIds {
-				if nodeDataSlice, ok := results.Data[nodeId].([]interface{}); ok {
-					if patternIdx < len(nodeDataSlice) {
-						if itemMap, ok := nodeDataSlice[patternIdx].(map[string]interface{}); ok {
-							columnarData.AddRow(itemMap, nodeId, patternIdx)
-						}
-					}
-				}
-			}
-		}
-	} else {
-		// Process individual resources - each resource gets its own pattern ID
-		patternId := 0
-		for nodeId, nodeData := range results.Data {
-			if nodeId == "aggregate" {
-				continue
-			}
-
-			if nodeDataSlice, ok := nodeData.([]interface{}); ok {
-				for _, item := range nodeDataSlice {
-					if itemMap, ok := item.(map[string]interface{}); ok {
-						columnarData.AddRow(itemMap, nodeId, patternId)
-						patternId++
-					}
-				}
-			}
-		}
-	}
-
-	// Process aggregate data
-	if aggregateData, exists := results.Data["aggregate"]; exists {
-		if aggregateMap, ok := aggregateData.(map[string]interface{}); ok {
-			columnarData.AddRow(aggregateMap, "aggregate", -1) // Special pattern ID for aggregates
-		}
-	}
-
-	// Apply ORDER BY
-	if len(c.OrderBy) > 0 {
-		err := columnarData.OrderBy(c.OrderBy)
-		if err != nil {
-			return fmt.Errorf("error applying ORDER BY: %w", err)
-		}
-	}
-
-	// Apply SKIP
-	if c.Skip != nil && *c.Skip > 0 {
-		columnarData.Skip(*c.Skip)
-	}
-
-	// Apply LIMIT
-	if c.Limit != nil && *c.Limit > 0 {
-		columnarData.Limit(*c.Limit)
-	}
-
-	// Convert back to QueryResult format
-	results.Data = columnarData.ConvertToQueryResult()
-
-	return nil
 }

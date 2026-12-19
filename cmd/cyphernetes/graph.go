@@ -1,157 +1,48 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
-
-	"slices"
 
 	"github.com/avitaltamir/cyphernetes/pkg/core"
 )
 
-func stripAnsiEscapes(s string) string {
-	// This regex matches ANSI escape sequences
-	r := regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
-	return r.ReplaceAllString(s, "")
-}
-
-func sanitizeGraph(g core.Graph, result string) (core.Graph, error) {
-	// create a unique map of nodes
-	nodeMap := make(map[string]core.Node)
-	for _, node := range g.Nodes {
-		nodeId := fmt.Sprintf("%s/%s", node.Kind, node.Name)
-		nodeMap[nodeId] = node
-	}
-	g.Nodes = make([]core.Node, 0, len(nodeMap))
-	for _, node := range nodeMap {
-		g.Nodes = append(g.Nodes, node)
-	}
-
-	// Strip ANSI escape sequences before unmarshalling
-	cleanResult := stripAnsiEscapes(result)
-
-	// unmarshal the result into a map[string]interface{}
-	var resultMap map[string]interface{}
-	err := json.Unmarshal([]byte(cleanResult), &resultMap)
-	if err != nil {
-		return g, fmt.Errorf("error unmarshalling result: %w", err)
-	}
-
-	// now let's filter out nodes that have no data (in g.Data)
-	var filteredNodes []core.Node
-	for _, node := range g.Nodes {
-		if resultMap[node.Id] != nil {
-			for _, resultMapNode := range resultMap[node.Id].([]interface{}) {
-				if resultMapNode.(map[string]interface{})["name"] == node.Name {
-					filteredNodes = append(filteredNodes, node)
-				}
-			}
-		}
-	}
-	g.Nodes = filteredNodes
-
-	filteredNodeIds := []string{}
-	for _, node := range filteredNodes {
-		nodeId := fmt.Sprintf("%s/%s", node.Kind, node.Name)
-		filteredNodeIds = append(filteredNodeIds, nodeId)
-	}
-	// now let's filter out edges that point to nodes that don't exist
-	var filteredEdges []core.Edge
-	for _, edge := range g.Edges {
-		if slices.Contains(filteredNodeIds, edge.From) && slices.Contains(filteredNodeIds, edge.To) {
-			filteredEdges = append(filteredEdges, edge)
-		}
-	}
-	g.Edges = filteredEdges
-	return g, nil
-}
-
 func mergeGraphs(graph core.Graph, newGraph core.Graph) core.Graph {
-	// merge the nodes
 	graph.Nodes = append(graph.Nodes, newGraph.Nodes...)
-	// merge the edges
 	graph.Edges = append(graph.Edges, newGraph.Edges...)
 	return graph
 }
 
-func drawGraph(graph core.Graph) (string, error) {
-	var graphString strings.Builder
-	graphString.WriteString("graph {\n")
-	if graphLayoutLR {
-		graphString.WriteString("\trankdir = LR;\n\n")
-	}
-
-	for _, edge := range graph.Edges {
-		graphString.WriteString(fmt.Sprintf("\"*%s* %s\" -> \"*%s* %s\" [label=\":%s\"];\n",
-			getKindFromNodeId(edge.From),
-			getNameFromNodeId(edge.From),
-			getKindFromNodeId(edge.To),
-			getNameFromNodeId(edge.To),
-			edge.Type))
-	}
-
-	// iterate over graph.Nodes and find nodes which are not in the graphString
+// Render locally so the cluster's resource names and relationships stay private.
+func drawGraph(graph core.Graph, leftToRight bool) string {
+	var out strings.Builder
+	nodes := make(map[string]bool)
 	for _, node := range graph.Nodes {
-		if !strings.Contains(graphString.String(), fmt.Sprintf("\"%s %s\"", node.Kind, node.Name)) {
-			graphString.WriteString(fmt.Sprintf("\"*%s* %s\";\n", node.Kind, node.Name))
+		nodes[node.Key()] = true
+	}
+
+	// A macro may include the same nodes and edges in multiple statements.
+	connected := make(map[string]bool)
+	seen := make(map[[3]string]bool)
+	for _, edge := range graph.Edges {
+		key := [3]string{edge.From, edge.To, edge.Type}
+		if !nodes[edge.From] || !nodes[edge.To] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		connected[edge.From], connected[edge.To] = true, true
+		if leftToRight {
+			fmt.Fprintf(&out, "%s --[%s]--> %s\n", edge.From, edge.Type, edge.To)
+		} else {
+			fmt.Fprintf(&out, "%s\n  | %s\n  v\n%s\n\n", edge.From, edge.Type, edge.To)
 		}
 	}
-
-	graphString.WriteString("}")
-
-	ascii, err := dotToAscii(graphString.String(), true)
-	if err != nil {
-		return "", fmt.Errorf("error converting graph to ASCII: %w", err)
+	for _, node := range graph.Nodes {
+		key := node.Key()
+		if !connected[key] {
+			fmt.Fprintln(&out, key)
+			connected[key] = true
+		}
 	}
-
-	return "\n" + ascii, nil
-}
-
-func getKindFromNodeId(nodeId string) string {
-	parts := strings.Split(nodeId, "/")
-	return parts[0]
-}
-
-func getNameFromNodeId(nodeId string) string {
-	parts := strings.Split(nodeId, "/")
-	return parts[1]
-}
-
-func dotToAscii(dot string, fancy bool) (string, error) {
-	fmt.Println("Converting Graph to ASCII...")
-	defer func() {
-		fmt.Print("\033[1A\033[K") // Move cursor up one line and clear it
-	}()
-
-	url := "https://ascii.cyphernet.es/dot-to-ascii.php"
-	boxart := 0
-	if fancy {
-		boxart = 1
-	}
-
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return "", err
-	}
-
-	q := req.URL.Query()
-	q.Add("boxart", strconv.Itoa(boxart))
-	q.Add("src", dot)
-	req.URL.RawQuery = q.Encode()
-
-	response, err := http.Get(req.URL.String())
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return "", err
-	}
-	return string(body), nil
+	return out.String()
 }
