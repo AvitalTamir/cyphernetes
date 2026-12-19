@@ -34,6 +34,18 @@ A Service without a selector can appear here by design. Both queries only read r
 
 See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
 
+## Try it without a cluster
+
+Open the [playground](https://cyphernet.es/playground) or use the sample shop from this repository.
+
+```bash
+cyphernetes query -f docs/static/playground/shop.yaml --graph '
+  MATCH (i:Ingress)->(s:Service) WHERE NOT (s)->(:Pod)
+  RETURN i.metadata.name, s.metadata.name, s.spec.selector'
+```
+
+The checkout Service has a typo in its selector. Edit the manifest, run the same query again and see what changed. For your own data, pipe rendered YAML into `query -f -` or save a Kubernetes List with `cyphernetes snapshot Deployment,Service,Pod -n shop > shop.json`. See [offline queries and snapshots](docs/docs/offline.md) for the full walkthrough.
+
 ## How?
 
 Cyphernetes is a [Cypher](https://neo4j.com/developer/cypher/)-inspired query language for Kubernetes.

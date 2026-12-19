@@ -5,6 +5,7 @@ import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import CodeBlock from "@theme/CodeBlock";
 
+import { challenges } from "../playground.mjs";
 import styles from "./index.module.css";
 
 interface Orb {
@@ -129,9 +130,15 @@ function HomepageHeader() {
         <div className={styles.buttons}>
           <Link
             className={clsx(styles.button, styles.buttonPrimary)}
+            to="/playground"
+          >
+            Try the playground
+          </Link>
+          <Link
+            className={clsx(styles.button, styles.buttonSecondary)}
             to="/docs/installation"
           >
-            Get Started
+            Install
           </Link>
           <Link
             className={clsx(styles.button, styles.buttonSecondary)}
@@ -153,46 +160,19 @@ function HomepageHeader() {
   );
 }
 
-const beforeExample = `# Delete all non-running pods
-$ kubectl get pods --all-namespaces \\
-  --field-selector 'status.phase!=Running' \\
-  -o 'custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name' \\
-  --no-headers | xargs -L1 -I {} bash -c 'set -- {}; kubectl delete pod $2 -n $1'`;
-
-const afterExample = `// Do the same thing!
-MATCH (p:Pod)
-WHERE p.status.phase != "Running"
-DELETE p;`;
-
-function CodeComparison() {
+function QueryExample() {
   return (
-    <section className={styles.codeComparison}>
+    <section className={styles.queryExample}>
       <div className="container">
         <div className="row">
           <div className="col col--6">
-            <div className={styles.codeBlockTitle}>
-              <span className={styles.labelBadge} data-type="before">
-                Complex
-              </span>
-              <span>Traditional kubectl</span>
-            </div>
-            <div className={styles.codeBlock}>
-              <CodeBlock language="bash" showLineNumbers>
-                {beforeExample}
-              </CodeBlock>
-            </div>
+            <h2>Why is checkout down?</h2>
+            <p>Follow each Ingress to a Service and find selectors that match no Pods.</p>
+            <Link to="/playground">Run this query in your browser →</Link>
           </div>
           <div className="col col--6">
-            <div className={styles.codeBlockTitle}>
-              <span className={styles.labelBadge} data-type="after">
-                Simple
-              </span>
-              <span>With Cyphernetes</span>
-            </div>
             <div className={styles.codeBlock}>
-              <CodeBlock language="graphql" showLineNumbers>
-                {afterExample}
-              </CodeBlock>
+              <CodeBlock language="graphql">{challenges[0].query}</CodeBlock>
             </div>
           </div>
         </div>
@@ -291,7 +271,7 @@ export default function Home(): ReactNode {
     >
       <HomepageHeader />
       <main>
-        <CodeComparison />
+        <QueryExample />
         <HomepageFeatures />
         <GrowingEcosystem />
       </main>

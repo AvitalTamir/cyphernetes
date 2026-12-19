@@ -37,6 +37,8 @@ jobs:
       run: make test
     - name: Enforce core coverage
       run: make core-coverage
+    - name: Test the browser query engine
+      run: make playground && node docs/scripts/test-playground.mjs
     - name: Run web tests
       run: make web-test
     - name: Apply operator test CRDs

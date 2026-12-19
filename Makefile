@@ -140,3 +140,8 @@ help:
 	@echo "  test                               - Run tests."
 	@echo "  core-coverage                      - Enforce pkg/core unit coverage floor."
 	@echo "  clean                              - Remove binaries and clean up."
+
+.PHONY: playground
+playground:
+	GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o docs/static/playground/cyphernetes.wasm ./cmd/playground
+	cp "$$(go env GOROOT)/lib/wasm/wasm_exec.js" docs/static/playground/

@@ -223,18 +223,18 @@
 }
 
 /* ==========================================
-   CODE COMPARISON SECTION
+   QUERY EXAMPLE
    ========================================== */
 
-.codeComparison {
-  padding: 12rem 0;
+.queryExample {
+  padding: 6rem 0;
   background: var(--ifm-background-color);
   position: relative;
   z-index: 1;
 }
 
 /* Bold section divider */
-.codeComparison::before {
+.queryExample::before {
   content: '';
   position: absolute;
   top: 0;
@@ -245,59 +245,12 @@
   background: linear-gradient(90deg, transparent, #8b5cf6, #ec4899, transparent);
 }
 
-.codeComparison .row {
+.queryExample .row {
   margin: 0 -1.5rem;
 }
 
-.codeComparison .col {
+.queryExample .col {
   padding: 0 1.5rem;
-}
-
-.codeBlockTitle {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  font-size: 1.125rem;
-  font-weight: 500;
-  color: var(--ifm-font-color-secondary);
-}
-
-/* Bold label badges */
-.labelBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.375rem 1rem;
-  border-radius: 8px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.labelBadge[data-type="before"] {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(239, 68, 68, 0.1) 100%);
-  color: #fca5a5;
-  border: 1px solid rgba(239, 68, 68, 0.2);
-}
-
-.labelBadge[data-type="after"] {
-  background: linear-gradient(135deg, rgba(52, 211, 153, 0.2) 0%, rgba(52, 211, 153, 0.1) 100%);
-  color: #6ee7b7;
-  border: 1px solid rgba(52, 211, 153, 0.2);
-}
-
-/* Light mode - higher contrast badges */
-:global([data-theme='light']) .labelBadge[data-type="before"] {
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, rgba(220, 38, 38, 0.08) 100%);
-  color: #b91c1c;
-  border: 1px solid rgba(220, 38, 38, 0.3);
-}
-
-:global([data-theme='light']) .labelBadge[data-type="after"] {
-  background: linear-gradient(135deg, rgba(22, 163, 74, 0.15) 0%, rgba(22, 163, 74, 0.08) 100%);
-  color: #15803d;
-  border: 1px solid rgba(22, 163, 74, 0.3);
 }
 
 .codeBlock {
@@ -639,21 +592,21 @@
 
   .features,
   .section,
-  .codeComparison {
+  .queryExample {
     padding: 8rem 0;
   }
 
-  .codeComparison :global(.row) {
+  .queryExample :global(.row) {
     flex-direction: column;
     margin: 0;
   }
 
-  .codeComparison :global(.col) {
+  .queryExample :global(.col) {
     margin-bottom: 4rem;
     padding: 0;
   }
 
-  .codeComparison :global(.col):last-child {
+  .queryExample :global(.col):last-child {
     margin-bottom: 0;
   }
 
@@ -725,7 +678,7 @@
 }
 
 .features,
-.codeComparison,
+.queryExample,
 .section {
   animation: fadeInUp 0.8s ease-out;
 }

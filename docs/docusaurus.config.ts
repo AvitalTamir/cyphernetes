@@ -114,6 +114,7 @@ const config: Config = {
         src: "img/logo.png",
       },
       items: [
+        {to: "/playground", label: "Playground", position: "left"},
         {
           type: "docSidebar",
           sidebarId: "tutorialSidebar",

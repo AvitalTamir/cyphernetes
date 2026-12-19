@@ -51,6 +51,8 @@ By default, `query` prints just the projected data. Add `--graph` to return a JS
 
 Use `--format yaml` for YAML (lowercase keys) or `--raw-output` to turn off terminal highlighting. Piped JSON has no colors. A successful write without a return clause prints `{}`. A comments-only query produces no output. Invalid queries and execution errors go to stderr with a nonzero exit code. These options also work with `kubectl cypher`.
 
+See [offline queries and snapshots](./offline.md) for `query --file` and `snapshot`.
+
 ## Shell
 
 Cyphernetes comes with a shell that lets you interactively query the Kubernetes API using Cyphernetes.

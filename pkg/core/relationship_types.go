@@ -1,5 +1,7 @@
 package core
 
+import "strings"
+
 type ResourceRelationship struct {
 	FromKind string
 	ToKind   string
@@ -383,4 +385,27 @@ var relationshipRules = []RelationshipRule{
 			},
 		},
 	},
+}
+
+// Pod specs in rendered manifests can reference a ConfigMap even when there is
+// no API server or OpenAPI schema to discover those references from.
+func init() {
+	for _, kind := range []string{"pods", "deployments", "statefulsets", "daemonsets", "replicasets", "jobs", "cronjobs"} {
+		spec := "$.spec.template.spec."
+		if kind == "pods" {
+			spec = "$.spec."
+		}
+		if kind == "cronjobs" {
+			spec = "$.spec.jobTemplate.spec.template.spec."
+		}
+		rule := RelationshipRule{KindA: kind, KindB: "configmaps", Relationship: RelationshipType("CONFIGMAP_INSPEC_" + strings.ToUpper(kind))}
+		for _, path := range []string{
+			"volumes[].configMap.name", "volumes[].projected.sources[].configMap.name",
+			"containers[].envFrom[].configMapRef.name", "containers[].env[].valueFrom.configMapKeyRef.name",
+			"initContainers[].envFrom[].configMapRef.name", "initContainers[].env[].valueFrom.configMapKeyRef.name",
+		} {
+			rule.MatchCriteria = append(rule.MatchCriteria, MatchCriterion{FieldA: spec + path, FieldB: "$.metadata.name", ComparisonType: ExactMatch})
+		}
+		AddRelationshipRule(rule)
+	}
 }

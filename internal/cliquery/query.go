@@ -9,6 +9,7 @@ import (
 
 	"github.com/avitaltamir/cyphernetes/pkg/core"
 	"github.com/avitaltamir/cyphernetes/pkg/provider/apiserver"
+	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
@@ -24,6 +25,7 @@ type output struct {
 // Configure installs query flags and a handler. Pass nil to disable terminal colors.
 func Configure(cmd *cobra.Command, colorize func(string) string) {
 	out := output{colorize: colorize}
+	file := cmd.Flags().StringP("file", "f", "", "Query local manifests, a directory, or - for stdin (read-only)")
 	cmd.Flags().StringVar(&out.format, "format", "json", "Output format (json or yaml)")
 	cmd.Flags().BoolVar(&out.graph, "graph", false, "Include the resource graph alongside the data")
 	cmd.Flags().BoolVarP(&out.raw, "raw-output", "r", false, "Disable JSON syntax highlighting")
@@ -35,6 +37,32 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 		}
 		if core.NewLexer(args[0]).NextToken().Type == core.EOF {
 			return nil
+		}
+		if cmd.Flags().Changed("file") {
+			if *file == "" || core.KubeContext != "" {
+				return fmt.Errorf("--file requires a path or - and cannot be combined with --context")
+			}
+			ast, err := core.ParseReadOnly(args[0])
+			if err != nil {
+				return err
+			}
+			p, err := manifest.Load(*file)
+			if err != nil {
+				return err
+			}
+			executor, err := core.InitQueryExecutor(p)
+			if err != nil {
+				return err
+			}
+			namespace := ""
+			if cmd.Flags().Changed("namespace") {
+				namespace = core.Namespace
+			}
+			results, err := executor.Execute(ast, namespace)
+			if err != nil {
+				return err
+			}
+			return out.write(cmd.OutOrStdout(), results)
 		}
 		ast, err := core.ParseQuery(args[0])
 		if err != nil {

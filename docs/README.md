@@ -1,41 +1,5 @@
-# Website
+# Cyphernetes documentation
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+Use Node.js 22, Go 1.24 or later and Make. From this directory, run `npm ci`, then `npm start` to develop or `npm run build` to produce the static site in `build/`.
 
-### Installation
-
-```
-$ yarn
-```
-
-### Local Development
-
-```
-$ yarn start
-```
-
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
-
-### Build
-
-```
-$ yarn build
-```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-### Deployment
-
-Using SSH:
-
-```
-$ USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```
-$ GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+Both commands first build the browser engine with `make -C .. playground`. Run that target again after editing Go code during development. The page loads a worker, the matching Go runtime and the compiled module from `static/playground/`. Generated files stay out of Git. The editable example is `static/playground/shop.yaml`.

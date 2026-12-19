@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/avitaltamir/cyphernetes/pkg/provider"
-	"github.com/avitaltamir/cyphernetes/pkg/provider/apiserver"
 	"github.com/gobwas/glob"
 	"gopkg.in/yaml.v2"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -444,9 +443,8 @@ func InitializeRelationships(resourceSpecs map[string][]string, provider provide
 	potentialKindsMutex.Unlock()
 
 	var knownResourceKinds []string
-	serverProvider, ok := provider.(*apiserver.APIServerProvider)
-	if ok {
-		knownResourceKinds = serverProvider.GetKnownResourceKinds()
+	if source, ok := provider.(interface{ GetKnownResourceKinds() []string }); ok {
+		knownResourceKinds = source.GetKnownResourceKinds()
 	}
 	customRelationshipsCount, err := loadCustomRelationships(knownResourceKinds)
 	if err != nil && !CleanOutput {

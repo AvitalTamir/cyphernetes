@@ -1,0 +1,128 @@
+.page {
+  --rule: color-mix(in srgb, var(--ifm-color-primary) 18%, var(--ifm-background-surface-color));
+  --tint: color-mix(in srgb, var(--ifm-color-primary) 7%, var(--ifm-background-surface-color));
+  --muted: var(--ifm-font-color-secondary);
+  width: min(1240px, 94%);
+  margin: 2.75rem auto 5rem;
+}
+
+.heading, .bar, .challenges { display: flex; align-items: center; gap: 1rem; }
+.heading, .bar { justify-content: space-between; }
+.heading { flex-wrap: wrap; margin-bottom: 1.6rem; }
+.heading h1 { margin-bottom: .35rem; font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -.05em; }
+.heading p { color: var(--muted); margin: 0; }
+.heading a { font-weight: 600; }
+
+.page button {
+  color: var(--ifm-font-color-base);
+  background: transparent;
+  font-size: .9rem;
+  font-weight: 600;
+  padding: .55rem .9rem;
+  border: none;
+  border-radius: .55rem;
+  cursor: pointer;
+}
+.page button:not(:disabled):hover { background: var(--tint); color: var(--ifm-color-primary); }
+.page button:disabled { cursor: default; opacity: .7; }
+.challenges {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: .5rem;
+  border-bottom: 1px solid var(--rule);
+}
+.challenges button {
+  border-radius: .6rem .6rem 0 0;
+  padding: .85rem .5rem;
+  font-size: 1rem;
+}
+.challenges button span { font: .82rem var(--ifm-font-family-monospace); color: var(--muted); margin-right: .4rem; }
+.challenges button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--ifm-color-primary);
+  box-shadow: inset 0 -2px var(--ifm-color-primary);
+}
+.hint { margin: 1rem 0 1.25rem; line-height: 1.55; }
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.workspace section {
+  border-radius: .85rem;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  background: var(--ifm-background-surface-color);
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  padding: .5rem .8rem .5rem 1rem;
+  min-height: 3.5rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+}
+.bar span { color: var(--muted); font-weight: 400; font-size: .84rem; }
+.bar .run, .bar .run:not(:disabled):hover { color: white; background: #7139d5; }
+.bar .run:not(:disabled):hover { background: #5e28c4; }
+.page textarea, .page pre {
+  flex: auto;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ifm-background-surface-color);
+  font: .875rem/1.6 var(--ifm-font-family-monospace);
+  color: var(--ifm-font-color-base);
+  tab-size: 2;
+  resize: vertical;
+  overflow: auto;
+}
+.page textarea:focus { outline: 2px solid var(--ifm-color-primary); outline-offset: -2px; }
+.page pre { height: 20rem; resize: none; }
+
+.canvas {
+  position: relative;
+  background: radial-gradient(var(--rule) 1px, transparent 1px) center / 16px 16px;
+  flex: 1;
+  overflow: auto;
+  min-height: 17rem;
+}
+.canvas p {
+  margin: 1.5rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: var(--muted);
+}
+.canvas [role="alert"] { color: var(--ifm-color-danger); text-align: left; }
+.map { position: absolute; inset: 0; }
+.map svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ifm-color-primary); stroke-width: 2; }
+.node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  --color: var(--ifm-color-primary);
+  width: 138px;
+  padding: .4rem .6rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--color);
+  border-radius: .6rem;
+  background: var(--ifm-background-surface-color);
+  box-shadow: 0 4px 12px rgba(25, 18, 55, .12);
+}
+.node[data-kind="Service"] { --color: var(--ifm-color-success); }
+.node[data-kind="Ingress"], .node[data-kind="ConfigMap"] { --color: var(--ifm-color-info); }
+.node > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node strong { font-size: .9rem; letter-spacing: -.02em; }
+.node span, .node small { color: var(--muted); font-size: .75rem; }
+
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .page { margin-top: 1.5rem; }
+  .challenges { gap: .15rem; align-items: stretch; }
+  .challenges button { font-size: .9rem; padding: .65rem .25rem; }
+  .challenges button span { display: block; margin: 0; }
+  .page textarea { font-size: 1rem; }
+
+}
