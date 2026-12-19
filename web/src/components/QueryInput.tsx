@@ -307,18 +307,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
   return (
     <>
       <header className="workspace-bar">
-        <h1>
-          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M16 0 29.86 8v16L16 32 2.14 24V8Z" fill="var(--accent)"/>
-            <g stroke="var(--on-accent)" strokeWidth="2" fill="var(--accent)">
-              <path d="M22.3 12.5 16 8.8l-6.3 3.7v7L16 23.2l5.1-3" fill="none"/>
-              <circle cx="16" cy="8.8" r="2.4"/>
-              <circle cx="16" cy="23.2" r="2.4"/>
-            </g>
-            <path fill="var(--on-accent)" d="M24.8 17.9 18.6 17.9 21.7 23.3Z"/>
-          </svg>
-          Cyphernetes
-        </h1>
+        <h1>Cyphernetes</h1>
         {contextInfo && (
           <div className="cluster-info">
             <span className="context-name" title={contextInfo.context}>{contextInfo.context}</span>

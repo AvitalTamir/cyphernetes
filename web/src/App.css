@@ -113,6 +113,7 @@ button:disabled { opacity: .55; cursor: default; }
 }
 .tool-button svg { flex-shrink: 0; }
 .tool-button:hover, .theme-picker[open] summary { color: var(--accent); background: var(--tint); }
+.trace-target { color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .results-panel .tool-button { margin-left: auto; margin-right: -8px; }
 .theme-picker { position: relative; }
 .theme-picker summary { list-style: none; }

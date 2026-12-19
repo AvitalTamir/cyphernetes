@@ -6,7 +6,7 @@ slug: /web-client
 
 # Use the web client
 
-Run queries in your browser, follow connections on a map and save an investigation to run again. The client ships with the [CLI](../installation.md). To try a query without installing anything, use the [playground](/playground).
+Run queries in your browser, follow connections on a map and [save queries](./runbooks.md) to run again. The client ships with the [CLI](../installation.md). To try a query without installing anything, use the [playground](/playground).
 
 ## Run your first query
 
@@ -46,9 +46,9 @@ Live sessions default to `default`. Use `-n` for one namespace or `-A` for all. 
 
 **Live sessions can change resources.** Start with `--dry-run` to preview writes. Check for **Dry run on** before you run a write. Click that button to turn it off or back on. Use one tab for writes. Tabs on the same server share the namespace and dry-run settings. Changes in another tab can leave this header out of date.
 
-<img src="/img/web/dry-run.png" width="461" alt="The replay test context in namespace shop with Dry run on" loading="lazy" />
+<img src="/img/web/dry-run.png" width="461" alt="The local Colima context in namespace shop with Dry run on" loading="lazy" />
 
-File sessions, traces and [runbook replay](./runbooks.md) reject writes and `IN` context switches. You can still edit the query in **Read only** mode.
+File sessions, traces and queries opened from [Saved queries](./runbooks.md) reject writes and `IN` context switches. You can still edit the query in **Read only** mode.
 
 ## Write and run queries
 

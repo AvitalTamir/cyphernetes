@@ -60,13 +60,17 @@ A Service without a selector can appear here by design. Both queries only read r
 
 See the [CLI reference](docs/docs/cli.md) and [query language](docs/docs/language.md).
 
-## Open a trace and save a runbook
+## Inspect a trace in the web client
 
 ```bash
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Open the printed URL, select the checkout Service and expand its Pods. Search trace findings or switch to the raw YAML and JSON. The web client includes Light, Dark, Forest, Desert, Ocean and Autumn themes. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](https://cyphernet.es/docs/web-client) · [Inspect the route](https://cyphernet.es/docs/web-client/relationships) · [Runbooks and history](https://cyphernet.es/docs/web-client/runbooks)
+Open the printed URL and search **Trace checks** for `warning`. Select the checkout Service and expand its Pods to inspect the failing probe.
+
+Use **Saved queries** to keep the editor text for later or open [checkout.cypher](examples/trace/checkout.cypher) to check Pod and endpoint readiness. Click **Run query** to see results from the selected data source.
+
+[Web client guide](https://cyphernet.es/docs/web-client) · [Inspect the route](https://cyphernet.es/docs/web-client/relationships) · [Saved queries and history](https://cyphernet.es/docs/web-client/runbooks)
 
 ![A trace in the Ocean theme showing the missing Service and the failed checkout readiness probe](docs/static/img/web/trace.png)
 

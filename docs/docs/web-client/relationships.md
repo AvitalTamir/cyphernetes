@@ -16,14 +16,16 @@ Open the printed URL. The [trace](../trace.md) includes incomplete paths, so you
 
 ## Find the failing step
 
-In **Findings**, search for `warning`. The filter matches the status, resource name or message. Clear the field to see successful checks too.
+**Trace checks** shows what the last trace found along each route, including missing resources. **YAML** and **JSON** show the same checks in text form. The trace generates them automatically.
+
+Search for `warning` to see the failures. The filter matches the status, resource name or message.
 
 <img src="/img/web/warnings.png" width="418" alt="Four warnings include Ready=False, the missing Service, zero ready endpoints and an HTTP 503 probe failure" loading="lazy" />
 
 - **/offers** points to `Service/production/missing`. Check the Ingress backend name and whether the Service exists in that namespace.
 - **/checkout** selects `checkout-1`. Its EndpointSlice has zero ready endpoints. The Pod’s readiness probe returned HTTP 503.
 
-An `ok` finding confirms one check. An `unknown` finding means the trace lacked evidence, for example because the server could not list Pods. Inspect the reason before concluding that a resource is absent.
+`ok` means one check passed. `unknown` means the trace lacked evidence, for example because the server could not list Pods.
 
 ## Follow a connection
 
@@ -47,10 +49,12 @@ Click the **checkout** Service, or choose `Service/production/checkout` from **I
 
 <img src="/img/web/probe.png" width="418" alt="A YAML search for readiness reveals the checkout container's HTTP probe path and port" loading="lazy" />
 
-Search filters keys and values while preserving the path to each match. **Hide managed fields** hides `metadata.managedFields` by default when metadata is present. Clear the search and move off the map to see all the returned fields. Highlighting a path narrows matching resource rows. Findings, scalar-only results and `OPTIONAL MATCH` rows keep their full structure.
+Search filters keys and values while preserving the path to each match. **Hide managed fields** hides `metadata.managedFields` by default when metadata is present. Clear the search and move off the map to see all the returned fields. Highlighting a path narrows matching resource rows. Trace checks, scalar-only results and `OPTIONAL MATCH` rows keep their full structure.
 
-**Expand** offers kinds known to have a relationship with the selected kind. A query can still return no matches. Resources from an explicit `IN` context cannot be expanded. Expansion stops any watch, removes `WATCH` from the editor and switches to [read-only replay](./runbooks.md).
+**Expand** offers kinds related to the selected kind. A query can still return no matches. You cannot expand a resource from an explicit `IN` context. Expansion stops any watch, removes `WATCH` from the editor and switches to read-only mode.
 
 ## Restore the trace
 
-The generated query follows complete paths. **Run query** can therefore drop the missing Service and replace the findings with query results. **Trace ingress/shop** reruns the original trace in the selected namespace and replaces the editor and map. [Save your edits](./runbooks.md) before doing this.
+**Run query** replaces the trace checks with the query results. The generated query follows complete paths, so the missing Service can disappear from the map.
+
+Opening a [saved query](./runbooks.md) clears the map and checks. Click **Trace ingress/shop** to rerun the checks in the selected namespace and replace the editor and map.

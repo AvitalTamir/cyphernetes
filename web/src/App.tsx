@@ -35,7 +35,7 @@ function combine(results: QueryResponse[]): QueryResponse {
 }
 
 function App() {
-  const [originalQueryResult, setOriginalQueryResult] = useState<(QueryResponse & { optional?: boolean }) | null>(null);
+  const [originalQueryResult, setOriginalQueryResult] = useState<(QueryResponse & { optional?: boolean; trace?: string }) | null>(null);
   const [highlightedNodes, setHighlightedNodes] = useState<Set<GraphNode>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +93,7 @@ function App() {
       setQueryStatus(null);
       setRunbook(false);
       setOriginalQueryResult({
+        trace: target,
         result: JSON.stringify({ findings: report.findings }),
         graph: JSON.stringify(report.graph),
       });
@@ -147,10 +148,16 @@ function App() {
     await poll();
   };
 
-  const changeEditor = (text: string, readOnly = runbook) => {
+  const changeEditor = (text: string, readOnly?: boolean) => {
     stop();
     setEditor(text);
+    if (readOnly === undefined) return;
+    // A saved query or history entry has no results until the user runs it.
     setRunbook(readOnly);
+    setOriginalQueryResult(null);
+    setQueryStatus(null);
+    setError(null);
+    setHighlightedNodes(new Set());
   };
 
   const filterResults = useCallback((results: any) => {
@@ -242,7 +249,8 @@ function App() {
           data={originalQueryResult?.graph ?? null}
           onNodeHover={setHighlightedNodes}
           onExpand={query => {
-            changeEditor(appendQuery(editor, query), true);
+            setEditor(appendQuery(editor, query));
+            setRunbook(true);
             run(query, true);
           }}
         />
@@ -251,6 +259,7 @@ function App() {
         <section className="results-panel" aria-label="Results">
           <div className="panel-head">
             <h2>Results</h2>
+            {originalQueryResult?.trace && <span className="trace-target">{originalQueryResult.trace}</span>}
             <button className="tool-button" aria-label="Hide results" title="Hide results" onClick={() => setIsPanelOpen(false)}>
               <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
                 <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M12 3v14" />
@@ -259,6 +268,7 @@ function App() {
           </div>
           <ResultsDisplay
             result={filteredResult}
+            trace={!!originalQueryResult?.trace}
             error={error}
             darkTheme={dark}
             filterManagedFields={filterManagedFields}

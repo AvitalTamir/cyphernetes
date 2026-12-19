@@ -1,4 +1,4 @@
-.workspace-bar, .workspace-bar h1, .cluster-info, .editor-tools {
+.workspace-bar, .cluster-info, .editor-tools {
   display: flex;
   align-items: center;
 }
@@ -10,7 +10,7 @@
   position: relative;
   z-index: 5;
 }
-.workspace-bar h1 { gap: 7px; font-size: 19px; letter-spacing: -.7px; font-weight: 650; }
+.workspace-bar h1 { font-size: 19px; letter-spacing: -.7px; font-weight: 650; }
 .cluster-info {
   gap: 6px;
   border-left: 1px solid var(--line);

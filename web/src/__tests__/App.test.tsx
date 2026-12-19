@@ -192,6 +192,20 @@ describe('App Component', () => {
     expect(JSON.parse(graph.dataset.graph!).Nodes).toEqual([{Name:'shop'}, {Name:'checkout'}]);
   });
 
+  test('opening a saved query clears the trace without executing the query', async () => {
+    vi.mocked(loadTrace).mockResolvedValue({
+      query: 'MATCH (i:Ingress) RETURN i', findings: [{message: 'Missing Service'}], graph: {Nodes: [{Name: 'shop'}]},
+    });
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByText('Trace')));
+    expect(screen.getByText('ingress/shop')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Load'));
+    expect(screen.queryByText('ingress/shop')).toBeNull();
+    expect(screen.getByTestId('results-display')).toBeEmptyDOMElement();
+    expect(screen.getByTestId('mock-graph-visualization')).not.toHaveAttribute('data-graph');
+    expect(executeQuery).not.toHaveBeenCalled();
+  });
+
   test('opens a runbook without executing, then reads every statement and retains nulls', async () => {
     vi.mocked(executeQuery).mockResolvedValueOnce({result: '{"a":["x","x"]}', graph: ''})
       .mockResolvedValueOnce({result: '{"b":[null,"y"]}', graph: ''});

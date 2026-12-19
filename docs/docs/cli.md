@@ -119,7 +119,7 @@ cyphernetes web --context staging -n shop --dry-run
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Open the printed address. File and trace sessions are read-only. Live `web` sessions can write to the cluster. See [Start and run queries](./web-client/queries.md), [Investigate a route](./web-client/relationships.md) and [Runbooks and history](./web-client/runbooks.md).
+Open the printed address. File and trace sessions are read-only. Live `web` sessions can write to the cluster. See [Start and run queries](./web-client/queries.md), [Investigate a route](./web-client/relationships.md) and [Saved queries and history](./web-client/runbooks.md).
 
 ## Custom Relationships
 

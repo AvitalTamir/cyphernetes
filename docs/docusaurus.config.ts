@@ -7,7 +7,7 @@ import type * as Preset from "@docusaurus/preset-classic";
 const config: Config = {
   title: "Cyphernetes",
   tagline: "Query Kubernetes relationships from your agent, terminal or browser",
-  favicon: "img/cyphernetes.svg",
+  favicon: "img/favicon.svg",
   headTags: [
     {tagName: "link", attributes: {rel: "preload", href: "/fonts/plex-sans.woff2", as: "font", type: "font/woff2", crossorigin: "anonymous"}},
   ],
@@ -72,11 +72,6 @@ const config: Config = {
     },
     navbar: {
       title: "Cyphernetes",
-      logo: {
-        alt: "",
-        src: "img/cyphernetes.svg",
-        srcDark: "img/cyphernetes-dark.svg",
-      },
       items: [
         {to: "/docs/mcp", label: "For agents", position: "left"},
         {to: "/playground", label: "Playground", position: "left"},
@@ -117,7 +112,7 @@ const config: Config = {
           items: [
             {label: "Trace a route", to: "/docs/trace"},
             {label: "Web client", to: "/docs/web-client"},
-            {label: "Save a runbook", to: "/docs/web-client/runbooks"},
+            {label: "Saved queries", to: "/docs/web-client/runbooks"},
             {label: "Check a change", to: "/docs/checks"},
           ],
         },
