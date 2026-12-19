@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback, forwardRef, useImperativeHandle, useMemo } from 'react';
+import React, { useRef, useState, useEffect, forwardRef, useImperativeHandle, useMemo } from 'react';
 import './GraphVisualization.css';
 
 export interface GraphNode {
@@ -27,6 +27,7 @@ interface GraphData {
 interface GraphVisualizationProps {
   data: string | null;
   dark?: boolean;
+  allNamespaces?: boolean;
   onNodeHover: (highlightedNodes: Set<GraphNode>) => void;
   onExpand?: (query: string) => void;
 }
@@ -35,7 +36,7 @@ interface GraphVisualizationProps {
 const isKind = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z][A-Za-z0-9]*)*$/.test(value);
 
-function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: string) => void }) {
+function ExpandNode({ node, allNamespaces, onExpand }: { node: GraphNode; allNamespaces?: boolean; onExpand: (query: string) => void }) {
   const [kinds, setKinds] = useState<string[]>([]);
   const [message, setMessage] = useState('Loading related kinds…');
   const [kind, setKind] = useState('');
@@ -60,8 +61,10 @@ function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: str
   if (!kinds.length) return <span role="status">{message}</span>;
   const expand = () => {
     if (!kinds.includes(kind)) return;
-    const namespace = node.namespace ? `, namespace: ${JSON.stringify(node.namespace)}` : '';
-    onExpand(`MATCH (a:${node.kind} {name: ${JSON.stringify(node.name)}${namespace}})->(b:${kind}) RETURN a, b`);
+    const ns = node.namespace ? `namespace: ${JSON.stringify(node.namespace)}` : '';
+    const source = `name: ${JSON.stringify(node.name)}` + (ns ? ', ' + ns : '');
+    const target = ns && !allNamespaces ? ` {${ns}}` : '';
+    onExpand(`MATCH (a:${node.kind} {${source}})->(b:${kind}${target}) RETURN a, b`);
   };
   return (
     <div className="node-expand">
@@ -73,6 +76,11 @@ function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: str
     </div>
   );
 }
+
+const subjectKinds: Record<string, string> = {
+  ROUTE: 'INGRESS', HPA: 'HORIZONTALPODAUTOSCALER', PDB: 'PODDISRUPTIONBUDGET', PVC: 'PERSISTENTVOLUMECLAIM',
+  MUTATINGWEBHOOK: 'MUTATINGWEBHOOKCONFIGURATION', VALIDATINGWEBHOOK: 'VALIDATINGWEBHOOKCONFIGURATION',
+};
 
 function parseGraph(data: string | null): GraphData {
   const nodes = new Map<string, GraphNode>();
@@ -94,8 +102,11 @@ function parseGraph(data: string | null): GraphData {
       let target = nodes.get(edge.To);
       if (!source || !target) continue;
       // A trace and a query can report the same relationship in opposite order.
-      const subject = edge.Type === 'ROUTE' ? 'INGRESS' : edge.Type.split('_')[0];
-      if (target.kind.toUpperCase() === subject) [source, target] = [target, source];
+      const [kind, verb] = edge.Type.split('_');
+      // CONFIGMAP_INSPEC_DEPLOYMENTS names the referenced object first.
+      const reverse = verb === 'INSPEC' ? source.kind.toUpperCase() === kind
+        : target.kind.toUpperCase() === (subjectKinds[kind] ?? kind);
+      if (reverse) [source, target] = [target, source];
       const key = JSON.stringify([source.id, target.id, edge.Type]);
       let link = links.get(key);
       if (!link) {
@@ -185,7 +196,7 @@ function linkLabel(link: Link) {
 
 const initialView = { x: 0, y: 0, zoom: 1 };
 const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(
-  ({ data, onNodeHover, onExpand, dark }, ref) => {
+  ({ data, onNodeHover, onExpand, dark, allNamespaces }, ref) => {
   const graph = useMemo(() => parseGraph(data), [data]);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 850, height: 410 });
@@ -213,13 +224,12 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
     return () => observer.disconnect();
   }, []);
 
-  const resetGraph = useCallback(() => {
-    setSelected(null);
-    setHover(null);
-    setView(initialView);
-  }, []);
-  useImperativeHandle(ref, () => ({ resetGraph }));
-  useEffect(resetGraph, [graph, resetGraph]);
+  useImperativeHandle(ref, () => ({ resetGraph: () => inspect(null) }));
+  useEffect(() => {
+    // A refresh can change the neighbors of the inspected resource.
+    if (active) inspect(graph.nodes.find(node => node.id === selected?.id) ?? null);
+    else setView(initialView);
+  }, [graph]);
 
   function related(item: GraphNode | Link | null) {
     if (!item) return new Set<GraphNode>();
@@ -352,7 +362,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
               <button aria-label="Close details" onClick={() => inspect(null)}>×</button>
             </header>
             {onExpand && !selected.context && selected.name && isKind(selected.kind) &&
-              <ExpandNode key={selected.id} node={selected} onExpand={onExpand} />}
+              <ExpandNode key={selected.id} node={selected} allNamespaces={allNamespaces} onExpand={onExpand} />}
             {selected.links.length === 0 ? <span>No connections in this graph.</span> : (
               <ul aria-label="Connections">
                 {selected.links.map((link, i) => (

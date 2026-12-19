@@ -93,6 +93,26 @@ func TestRepeatedVariableSelector(t *testing.T) {
 	}
 }
 
+func TestRejectConflictingKindsBeforeExpansion(t *testing.T) {
+	p := newHardeningProvider()
+	q, _ := NewQueryExecutor(p)
+	const pattern = "MATCH (s:Service)->(x), (s:Deployment) "
+	for _, clause := range []string{"RETURN x", "DELETE x"} {
+		ast, err := ParseQuery(pattern + clause)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clause == "RETURN x" {
+			if _, err := q.Explain(ast); err == nil || !strings.Contains(err.Error(), "conflicting kinds") {
+				t.Fatalf("expected conflicting kinds in plan, got %v", err)
+			}
+		}
+		if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "conflicting kinds") || len(p.deletes) > 0 {
+			t.Fatalf("expected conflict before execution, got %v, deletes %v", err, p.deletes)
+		}
+	}
+}
+
 func TestStableWatchResults(t *testing.T) {
 	p, err := manifest.Load("../../docs/static/playground/shop.yaml")
 	if err != nil {
@@ -127,6 +147,26 @@ type recordCustomCreate struct {
 func (p *recordCustomCreate) CreateK8sResource(kind, name, _ string, _ any, _ bool) error {
 	p.created = kind + "/" + name
 	return nil
+}
+
+func TestGraphKeepsSameKindInDifferentGroups(t *testing.T) {
+	p, err := manifest.Parse([]byte(`
+apiVersion: foo.example/v1
+kind: Policy
+metadata: {name: gate}
+---
+apiVersion: bar.example/v1
+kind: Policy
+metadata: {name: gate}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	result := executeTestQuery(t, q, "MATCH (a:policies.foo.example), (b:policies.bar.example) RETURN a, b")
+	if len(result.Graph.Nodes) != 2 || result.Graph.Nodes[0].Key() != "Policy.bar.example/default/gate" || result.Graph.Nodes[1].Key() != "Policy.foo.example/default/gate" {
+		t.Fatalf("expected two distinct policies, got %v", result.Graph)
+	}
 }
 
 func TestServiceInCustomGroup(t *testing.T) {

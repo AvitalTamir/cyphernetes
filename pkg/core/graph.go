@@ -32,10 +32,8 @@ func resourceNode(alias string, resource map[string]interface{}) (Node, error) {
 		return Node{}, err
 	}
 	if version, ok := resource["apiVersion"].(string); ok {
-		if group, _, grouped := strings.Cut(version, "/"); grouped {
-			if expected, builtin := builtinGroups[kind]; builtin && expected != group {
-				kind += "." + group
-			}
+		if group, _, grouped := strings.Cut(version, "/"); grouped && builtinGroups[kind] != group {
+			kind += "." + group
 		}
 	}
 	ns, _ := metadata["namespace"].(string)

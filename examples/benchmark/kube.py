@@ -69,10 +69,11 @@ def stores(size, seed):
 
 
 def endpoints(objects):
-    groups = []
+    groups, schemas = [], {}
     routes = {
         "/api": {"kind": "APIVersions", "versions": ["v1"]},
         "/apis": {"kind": "APIGroupList", "groups": groups},
+        "/openapi/v3": {"paths": schemas},
     }
     aliases = {"Ingress": "ing", "Service": "svc", "Deployment": "deploy", "ConfigMap": "cm", "Pod": "po"}
     for version in sorted({obj["apiVersion"] for obj in objects}):
@@ -83,6 +84,8 @@ def endpoints(objects):
             groups.append({"name": group, "versions": [preferred], "preferredVersion": preferred})
             root = "/apis/" + version
 
+        schemas[root[1:]] = {"serverRelativeURL": "/openapi/v3" + root}
+        routes["/openapi/v3" + root] = b"\x0a\x053.0.0"  # Empty OpenAPI 3.0.0 protobuf document
         resources = []
         routes[root] = {"kind": "APIResourceList", "groupVersion": version, "resources": resources}
         items = [obj for obj in objects if obj["apiVersion"] == version]
@@ -122,22 +125,26 @@ def select(items, query):
 class Replay(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
+        with self.server.request_log.open("a") as log:
+            print(url.path, file=log)
         reply = self.server.routes.get(url.path)
         if reply is None:
             self.send_error(404)
             return
-        if "items" in reply:
+        if isinstance(reply, dict) and "items" in reply:
             try:
                 reply = dict(reply, items=select(reply["items"], parse_qs(url.query)))
             except ValueError as err:
                 self.send_error(400, str(err))
                 return
-        body = json.dumps(reply).encode()
+        content_type = "application/octet-stream"
+        if not isinstance(reply, bytes):
+            content_type, reply = "application/json", json.dumps(reply).encode()
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(reply)))
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(reply)
 
     def log_message(self, *args):
         pass
@@ -156,6 +163,7 @@ if __name__ == "__main__":
         objects = list(yaml.safe_load_all(sample.read_text()))
     with ThreadingHTTPServer(("127.0.0.1", 0), Replay) as server:
         server.routes = endpoints(objects)
+        server.request_log = target.with_name("requests.log")
         with target.open("x") as config:
             config.write(f"""apiVersion: v1
 kind: Config
