@@ -17,7 +17,7 @@ An agent can use the [read-only MCP server](docs/docs/mcp.md) to answer from [te
 
 ![The explain_relationship tool follows store to catalog and catalog-preview, then shows the selector and backend fields](docs/static/img/preview.gif)
 
-[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears. See the [agent trial with kubectl](docs/docs/mcp.md#small-agent-comparison) for the tradeoffs.
+[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears. In [three agent trials](docs/docs/mcp.md#agent-comparison) with up to 2,400 objects, both tools answered all 12 questions correctly. Cyphernetes used about half as many tokens in tool requests and responses, across 15 calls to kubectl’s 8.
 
 To build from source and open a sample trace, run these commands from the repository root.
 

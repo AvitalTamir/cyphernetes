@@ -108,7 +108,7 @@ const config: Config = {
           items: [
             {label: "MCP setup", to: "/docs/mcp"},
             {label: "Snapshots", to: "/docs/offline"},
-            {label: "Agent comparison", to: "/docs/mcp#small-agent-comparison"},
+            {label: "Agent comparison", to: "/docs/mcp#agent-comparison"},
           ],
         },
         {

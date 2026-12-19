@@ -63,7 +63,7 @@ In the playground, change the `catalog` Service's selector to `selector: {app: c
 
 - `cyphernetes mcp -f ./shop.yaml` reads a file or directory once at startup. It includes all namespaces unless you supply `-n`. Restart to pick up file changes.
 - `cyphernetes mcp -f ./examples/checks/after --base ./examples/checks/before` enables `diff`. Use absolute paths in your client's configuration. Ask which route changed and why the stable Deployment disappeared from it.
-- `cyphernetes mcp --context staging -n shop` reads through the Kubernetes API. Without flags, the server uses your current context and the `default` namespace. Use `-A` to opt into all namespaces.
+- `cyphernetes mcp --context staging -n shop` reads through the Kubernetes API. Without flags, the server uses in-cluster credentials when available, otherwise the current context. The namespace defaults to `default`. Use `-A` to opt into all namespaces.
 
 Use a dedicated kubeconfig with limited read permissions. A namespace restricts namespaced objects. Cluster-scoped resources remain available if your credentials allow it.
 
@@ -81,37 +81,37 @@ The server rejects writes, context switches, namespace overrides outside the sel
 
 The client cannot supply filesystem paths to a tool. Responses larger than 256 KiB return an error. Select specific fields and add a limit. Validation checks syntax, variables, kinds and connections. A successful plan does not guarantee fields exist on every object or that you have permission to list them.
 
-## Small agent comparison
+## Agent comparison
 
-Two independent agents using the same model each had a budget of six calls to investigate the ten objects in the sample shop. Both were asked to identify the broken Service, show the exact mismatch and fix, list all Deployment consumers of `shop-settings`, and give the path to a preview Deployment with a stable-only fix. Each question earned one point for a correct answer supported by the tool output.
+We asked six agents to investigate the same four questions in pairs. One agent in each pair used Cyphernetes MCP. The other used `kubectl get`. Both could use `jq`. Each pair queried the same local Kubernetes API fixture.
 
-| Tool | Correct | Calls | Returned tokens | Tool time |
-| --- | ---: | ---: | ---: | ---: |
-| kubectl | 3/3 | 6 | 208 | 782 ms |
-| Cyphernetes MCP | 3/3 | 5 | 646 | 1,054 ms |
+- What does the `front-door` Service select?
+- Which Ingress route reaches a preview Deployment? Give the host, path and selector fix.
+- Which Ingress points to a Service that selects no Pods? Correct the typo.
+- Which Deployment mounts `shared-settings`, and which Service and Ingress reach it?
 
-Both found `checkuot`, named `checkout` and `catalog` as consumers, and traced `store → catalog → catalog-preview`. The kubectl agent selected narrow output columns and spent one call on an invalid invocation. The MCP agent asked twice for full graphs. Its first process startup and query took 907 ms.
+**Both tools answered all 12 questions correctly.** Across the three fixtures, the MCP agents exchanged 1,526 tokens with their tools and the kubectl agents exchanged 3,074. MCP took more calls, 15 versus 8.
 
-This is one small trial. Time is the sum of local subprocess calls, including startup each time, excluding model thinking and Python setup. Tokens count returned tool text with `o200k_base`, excluding prompts, tool definitions and model output. MCP read manifests and kubectl queried a local replay of those same objects. Neither reproduces live cluster latency. The run shows a tradeoff between fewer requests and larger responses.
+| Objects | Tool | Calls | Request tokens | Response tokens |
+| ---: | --- | ---: | ---: | ---: |
+| 240 | Cyphernetes | 7 | 251 | 418 |
+| 240 | kubectl | 4 | 436 | 707 |
+| 960 | Cyphernetes | 4 | 124 | 291 |
+| 960 | kubectl | 2 | 421 | 860 |
+| 2,400 | Cyphernetes | 4 | 134 | 308 |
+| 2,400 | kubectl | 2 | 342 | 308 |
 
-### Repeat the experiment
+The largest fixture shows where the difference came from. Both agents received 308 tokens. The kubectl agent combined several resource lists and wrote the selector comparisons in `jq`. The MCP agent could express the joins as paths.
 
-From the repository root, start a disposable local fixture. The replay only serves these objects and supports GET by kind or name. It ignores server-side filters.
-
-```bash
-trial=$(mktemp -d)
-go build -o "$trial/cyphernetes" ./cmd/cyphernetes
-uv run --with pyyaml python examples/benchmark/kube.py "$trial/config" &
-replay=$!
+```graphql
+MATCH (i:Ingress)->(s:Service)->(d:Deployment)->(c:ConfigMap {name: "shared-settings"})
+RETURN i.metadata.name, s.spec.selector, d.spec.template.spec.volumes, c.metadata.name
 ```
 
-Wait for the config file, then give each agent one of these interfaces. Allow only the fixture and the assigned tool. The wrapper supplies `kubectl get` and the namespace. MCP takes a tool name and a single argument.
+For a known Service selector, `kubectl get service front-door -n shop -o jsonpath='{.spec.selector}'` is enough. In our earlier ten-object trial, kubectl returned 208 tokens against MCP’s 646. The MCP agent requested two full graphs. Use `query` for specific fields and `explain_relationship` when you need evidence for each hop.
 
-```bash
-uv run --with tiktoken python examples/benchmark/call.py "$trial" kubectl services -o json
-uv run --with tiktoken python examples/benchmark/call.py "$trial" query 'MATCH (s:Service) RETURN s.metadata.name'
-cat "$trial/calls.jsonl"
-kill "$replay"
-```
+### What the numbers cover
 
-The recorded arguments, timing and counts for the original trial are in `examples/benchmark/trial.jsonl`. The examples above illustrate the interface. Each agent chose its own calls in the trial.
+One pair per size, with the same model and a nine-call limit per agent. We checked the answers against the generated fixtures and replayed all 23 calls, including one failed filter. Counts cover tool names, arguments and returned text. They exclude prompts, tool definitions, reasoning and final answers. These are synthetic cases with one match per question. Total agent cost and live cluster performance remain unmeasured.
+
+[See the prompts, recorded calls and replay instructions](https://github.com/AvitalTamir/cyphernetes/tree/main/examples/benchmark).

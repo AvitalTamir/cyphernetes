@@ -92,7 +92,7 @@ export default function Home() {
             <div>
               <h2>Try it without a cluster.</h2>
               <p>Edit the sample manifests and run queries in your browser. Each example includes a prompt for your agent.</p>
-              <Link className={styles.textLink} to="/docs/mcp#small-agent-comparison">See the agent trial with kubectl</Link>
+              <Link className={styles.textLink} to="/docs/mcp#agent-comparison">Compare MCP and kubectl</Link>
             </div>
             <nav aria-label="Playground examples">
               {challenges.map(item => (
