@@ -22,8 +22,12 @@ The [playground](/playground) runs the same Go query engine on sample manifests.
 
 The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, validation, relationship evidence and graph comparisons. The guide records a small agent trial against kubectl.
 
-## Next milestone
+## Trace a route
 
-Trace live paths, explain matches, watch changes and save investigations.
+[Trace an Ingress or Service](./trace.md) to see missing backends, endpoint readiness and Pod warnings. A denied read leaves the earlier hops visible.
+
+## Next milestones
+
+Follow indirect paths, retain incomplete matches, watch changes and save investigations in the web client.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

@@ -10,7 +10,15 @@
 
 # Cyphernetes
 
-Which workloads sit behind an Ingress? Follow the path from the Ingress to its Service and the Deployments whose Pod templates match the Service selector.
+Why is checkout down? Start at the Ingress and follow each backend to its Service, EndpointSlices and Pods.
+
+```bash
+cyphernetes trace ingress/shop -n production
+```
+
+[Try the same investigation offline](docs/docs/trace.md) by appending `-f examples/trace/shop.yaml`. One path stops at a missing Service. The other leads to an unready endpoint and a Pod whose readiness probe returned HTTP 503.
+
+To see which Deployments the Service selector matches, query the Pod templates.
 
 ```bash
 cyphernetes query -n production --graph '

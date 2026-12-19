@@ -41,6 +41,10 @@ sidebar_position: 4
   (e.g. `IN prod, staging MATCH (p:Pod) RETURN p.metadata.name`); an explicit
   `IN` clause overrides `--context` for that query.
 
+## Trace an Ingress or Service
+
+Run `cyphernetes trace ingress/shop -n production` or start at `service/checkout`. Use `--json` for findings, the graph and a follow-up query. Use `-f PATH` to read saved objects. See [Trace a broken route](./trace.md).
+
 ## Compare manifests and enforce rules
 
 Use `cyphernetes diff BEFORE AFTER [--json]` for resource and relationship changes. Run `cyphernetes check PATH [--rules DIR] [--base BEFORE]` to fail a build on unexpected paths. See [checks and GitHub Actions](./checks.md).

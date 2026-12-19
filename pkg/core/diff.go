@@ -80,6 +80,7 @@ var diffKinds = map[string]string{
 	"Deployment.apps": "deployments", "ReplicaSet.apps": "replicasets", "DaemonSet.apps": "daemonsets", "StatefulSet.apps": "statefulsets",
 	"Job.batch": "jobs", "CronJob.batch": "cronjobs", "HorizontalPodAutoscaler.autoscaling": "horizontalpodautoscalers",
 	"Ingress.networking.k8s.io": "ingresses", "NetworkPolicy.networking.k8s.io": "networkpolicies",
+	"EndpointSlice.discovery.k8s.io":                              "endpointslices",
 	"PodDisruptionBudget.policy":                                  "poddisruptionbudgets",
 	"MutatingWebhookConfiguration.admissionregistration.k8s.io":   "mutatingwebhookconfigurations",
 	"ValidatingWebhookConfiguration.admissionregistration.k8s.io": "validatingwebhookconfigurations",
@@ -127,7 +128,8 @@ func diffGraph(objects []map[string]any) (map[Change]map[string]any, error) {
 		direction := Right
 		switch rule.Relationship {
 		case ServiceExposeDeployment, ServiceExposePod, ServiceExposeStatefulset, ServiceExposeDaemonset, ServiceExposeReplicaset,
-			ServiceHasEndpoints, DeploymentOwnReplicaset, ReplicasetOwnPod, StatefulsetOwnPod, DaemonsetOwnPod, JobOwnPod, CronJobOwnPod, CronJobOwnJob, PVCToPod:
+			ServiceHasEndpoints, ServiceHasEndpointSlice, DeploymentOwnReplicaset, ReplicasetOwnPod, StatefulsetOwnPod,
+			DaemonsetOwnPod, JobOwnPod, CronJobOwnPod, CronJobOwnJob, PVCToPod:
 			direction = Left
 		}
 		for _, pair := range matchRelationshipPairs(byKind[rule.KindA], byKind[rule.KindB], rule, direction) {
