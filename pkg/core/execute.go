@@ -444,6 +444,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					results.Data[nodeId] = []interface{}{}
 				}
 				var aggregateResult interface{}
+				if strings.EqualFold(item.Aggregate, "COUNT") {
+					aggregateResult = 0
+				}
 
 				for idx, resource := range resources {
 					// Ensure that the results.Data[nodeId] slice has enough elements to store the current resource.
@@ -462,9 +465,6 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 
 					switch strings.ToUpper(item.Aggregate) {
 					case "COUNT":
-						if aggregateResult == nil {
-							aggregateResult = 0
-						}
 						aggregateResult = aggregateResult.(int) + 1
 					case "SUM":
 						if result != nil {

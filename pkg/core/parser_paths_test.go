@@ -52,6 +52,8 @@ func TestRejectInvalidPaths(t *testing.T) {
 		}
 	}
 	for _, query := range []string{
+		"MATCH (s:Service)->(aggregate) RETURN COUNT{aggregate} AS neighbors",
+		"MATCH (s:Service)->(aggregate) RETURN aggregate.metadata.name, COUNT{s}",
 		"MATCH (s:Service) OPTIONAL MATCH (s) RETURN s",
 		"MATCH (s:Service) OPTIONAL MATCH (x)->(p:Pod) RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s:Service)->(p:Pod) RETURN p",

@@ -183,6 +183,9 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 	if err != nil || p.reads != 6 || len(result.Graph.Edges) != 0 {
 		t.Fatalf("expected fresh reads after Service removal, got %d, graph %v: %v", p.reads, result.Graph, err)
 	}
+	if count := result.Data["aggregate"].(map[string]any)["targetCount"]; count != 0 {
+		t.Fatalf("expected zero after Service removal, got %v", count)
+	}
 }
 
 func TestKindlessPagesSpanKinds(t *testing.T) {

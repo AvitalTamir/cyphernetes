@@ -708,6 +708,7 @@ func (p *Parser) parseReturnClause() (*ReturnClause, error) {
 // parseReturnItems parses a list of return items
 func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 	var items []*ReturnItem
+	var hasAggregate, returnsAggregateNode bool
 
 	for {
 		var item ReturnItem
@@ -796,6 +797,11 @@ func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 			p.advance()
 		}
 
+		hasAggregate = hasAggregate || item.Aggregate != ""
+		returnsAggregateNode = returnsAggregateNode || nodeRef == "aggregate"
+		if hasAggregate && returnsAggregateNode {
+			return nil, fmt.Errorf("rename the variable \"aggregate\" to avoid a conflict with aggregate results")
+		}
 		items = append(items, &item)
 
 		if p.current.Type != COMMA {
