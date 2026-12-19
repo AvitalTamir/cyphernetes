@@ -81,7 +81,7 @@ MATCH (p:Pod) RETURN p.metadata.name, p.status.phase
 
 <img src="/img/web/auto-refresh.png" width="784" alt="The auto-refresh menu beside Run query offers five intervals from 2 seconds to 1 minute" loading="lazy" />
 
-Choose a different interval to change the delay. Click **Stop refreshing** to keep the last result. Editing or loading a query, expanding a resource, changing namespaces or hitting an error also stops polling.
+Choose a different interval to change the delay. Click **Stop** to keep the last result. Editing or loading a query, expanding a resource, changing namespaces or hitting an error also stops polling.
 
 Polling can miss changes between reads. File sessions (`-f`) load data once.
 

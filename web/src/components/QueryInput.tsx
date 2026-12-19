@@ -368,7 +368,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
             {refreshing ? (
               <button key="stop" type="button" className="submit-button" onClick={onStop}>
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg>
-                Stop refreshing
+                Stop
               </button>
             ) : (
               <button type="submit" className="submit-button" disabled={isLoading || !query.trim()} title="Run selection or query (Shift+Enter)">
