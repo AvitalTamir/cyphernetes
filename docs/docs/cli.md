@@ -41,6 +41,10 @@ sidebar_position: 4
   (e.g. `IN prod, staging MATCH (p:Pod) RETURN p.metadata.name`); an explicit
   `IN` clause overrides `--context` for that query.
 
+## Compare manifests and enforce rules
+
+Use `cyphernetes diff BEFORE AFTER [--json]` for resource and relationship changes. Run `cyphernetes check PATH [--rules DIR] [--base BEFORE]` to fail a build on unexpected paths. See [checks and GitHub Actions](./checks.md).
+
 ## Running one query
 
 ```bash

@@ -46,6 +46,19 @@ cyphernetes query -f docs/static/playground/shop.yaml --graph '
 
 The checkout Service has a typo in its selector. Edit the manifest, run the same query again and see what changed. For your own data, pipe rendered YAML into `query -f -` or save a Kubernetes List with `cyphernetes snapshot Deployment,Service,Pod -n shop > shop.json`. See [offline queries and snapshots](docs/docs/offline.md) for the full walkthrough.
 
+## Catch routing changes in CI
+
+The example below changes a Service selector from stable to preview. Run it from the repository root.
+
+```bash
+cd examples/checks
+cyphernetes diff before after
+cyphernetes check before
+cyphernetes check after --base before
+```
+
+The last command fails because the Ingress gained a path to the preview Deployment and lost its path to the stable one. Save your own queries under `.cyphernetes/` and run `cyphernetes check ./manifests` on rendered YAML. See [checks and GitHub Actions](docs/docs/checks.md).
+
 ## How?
 
 Cyphernetes is a [Cypher](https://neo4j.com/developer/cypher/)-inspired query language for Kubernetes.

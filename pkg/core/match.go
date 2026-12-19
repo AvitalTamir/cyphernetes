@@ -20,6 +20,28 @@ type matchRow struct {
 	edges []Edge
 }
 
+func (row matchRow) path() string {
+	var path strings.Builder
+	last := ""
+	for _, edge := range row.edges {
+		if last != edge.To {
+			if path.Len() > 0 {
+				path.WriteString(", ")
+			}
+			path.WriteString(edge.To)
+		}
+		path.WriteString(" -> ")
+		path.WriteString(edge.From)
+		last = edge.From
+	}
+	if path.Len() == 0 {
+		for _, node := range row.nodes {
+			return node.Key()
+		}
+	}
+	return path.String()
+}
+
 func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 	state.matchNodes = c.Nodes
 	objects := make(map[Node]*binding)

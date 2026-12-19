@@ -76,6 +76,13 @@ type ExecuteOption func(*executeOptions)
 
 type executeOptions struct {
 	dryRun bool
+	paths  *[]string
+}
+
+// WithPaths appends the selected resource paths, including nodes omitted
+// from RETURN. Each path describes a match within one provider.
+func WithPaths(paths *[]string) ExecuteOption {
+	return func(o *executeOptions) { o.paths = paths }
 }
 
 // WithDryRun runs the execution's mutations (CREATE/SET/DELETE) in Kubernetes

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/AvitalTamir/jsonpath"
@@ -135,7 +136,7 @@ func matchContainsAll(labels, selector map[string]interface{}) bool {
 	}
 	// validate all labels in the selector exist on the labels and match
 	for key, value := range selector {
-		if labels[key] != value {
+		if !reflect.ValueOf(value).Comparable() || labels[key] != value {
 			return false
 		}
 	}

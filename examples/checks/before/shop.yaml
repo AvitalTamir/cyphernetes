@@ -1,0 +1,43 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: store, namespace: shop}
+spec:
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: catalog, port: {number: 80}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: catalog, namespace: shop}
+spec:
+  selector: {app: catalog, track: stable}
+  ports: [{port: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog-stable, namespace: shop}
+spec:
+  selector:
+    matchLabels: {app: catalog, track: stable}
+  template:
+    metadata:
+      labels: {app: catalog, track: stable}
+    spec:
+      containers: [{name: app, image: nginx:alpine}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog-preview, namespace: shop}
+spec:
+  selector:
+    matchLabels: {app: catalog, track: preview}
+  template:
+    metadata:
+      labels: {app: catalog, track: preview}
+    spec:
+      containers: [{name: app, image: nginx:alpine}]

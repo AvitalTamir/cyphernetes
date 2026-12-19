@@ -14,10 +14,13 @@ Paths stay together through sorting and pagination. Graphs distinguish namespace
 
 The [playground](/playground) runs the same Go query engine on sample manifests. Use [offline queries and snapshots](./offline.md) for files, rendered YAML or a saved Kubernetes List.
 
+## Changes before deployment
+
+[Compare two sets of manifests and run saved checks](./checks.md) locally or in GitHub Actions. The example catches both a new route to a preview workload and a missing route to the stable workload.
+
 ## Next milestones
 
-1. Compare graphs and run saved checks locally and in GitHub Actions.
-2. Expose read-only tools over MCP and compare agent investigations with kubectl.
-3. Trace live paths, explain matches, watch changes and save investigations.
+1. Expose read-only tools over MCP and compare agent investigations with kubectl.
+2. Trace live paths, explain matches, watch changes and save investigations.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

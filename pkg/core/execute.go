@@ -12,8 +12,15 @@ import (
 
 func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, opts ...ExecuteOption) (QueryResult, error) {
 	state := newExecutionState()
-	state.dryRun = resolveExecuteOptions(opts).dryRun
-	return q.executeSingleQuery(ast, namespace, state)
+	options := resolveExecuteOptions(opts)
+	state.dryRun = options.dryRun
+	result, err := q.executeSingleQuery(ast, namespace, state)
+	if err == nil && options.paths != nil {
+		for _, row := range state.rows {
+			*options.paths = append(*options.paths, row.path())
+		}
+	}
+	return result, err
 }
 
 func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState) (QueryResult, error) {
