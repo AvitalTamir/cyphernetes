@@ -14,9 +14,7 @@
  * left verbatim and ends splitting, so the backend surfaces the syntax error.
  */
 function scanQueries(text: string) {
-  const watches: number[] = [];
   let end = 0;
-  let start = true;
   const queries: string[] = [];
   let current = '';
   let i = 0;
@@ -42,7 +40,6 @@ function scanQueries(text: string) {
         if (ch === quote) break;
       }
       end = i;
-      start = false;
       continue;
     }
 
@@ -75,32 +72,26 @@ function scanQueries(text: string) {
       current = '';
       i++;
       end = i;
-      start = true;
       continue;
     }
 
-    if (/\S/.test(c)) {
-      if (start && /^WATCH\b/i.test(text.slice(i))) watches.push(i);
-      start = false;
-      end = i + 1;
-    }
+    if (/\S/.test(c)) end = i + 1;
     // Flatten newlines to spaces; copy everything else.
     current += c === '\n' ? ' ' : c;
     i++;
   }
   queries.push(current);
 
-  return { queries, watches, end };
+  return { queries, end };
 }
 
 export function splitQueries(text: string): string[] {
   return scanQueries(text).queries.map(q => q.trim()).filter(Boolean);
 }
 
-// Keep comments and formatting when turning a watched query into a runbook.
+// Keep comments and formatting when expanding a query.
 export function appendQuery(text: string, query: string) {
-  const { watches, end } = scanQueries(text);
+  const { end } = scanQueries(text);
   if (end && text[end - 1] !== ';') text = text.slice(0, end) + ';' + text.slice(end);
-  for (const pos of watches.reverse()) text = text.slice(0, pos) + text.slice(pos).replace(/^WATCH\s*/i, '');
   return text.trimEnd() ? text.trimEnd() + '\n' + query : query;
 }

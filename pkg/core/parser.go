@@ -217,8 +217,16 @@ func (p *Parser) parseMatchClause() (*MatchClause, error) {
 
 	match := &MatchClause{Nodes: nodeRels.Nodes, Relationships: nodeRels.Relationships, ExtraFilters: filters}
 	bounded := len(match.Relationships) == 1 && match.Relationships[0].MaxHops != 0
-	if p.current.Type == OPTIONAL && (bounded || hasKindlessNodes(match.Nodes)) {
-		return nil, fmt.Errorf("OPTIONAL MATCH requires a typed MATCH without bounded paths")
+	if p.current.Type == OPTIONAL {
+		if bounded || hasKindlessNodes(match.Nodes) {
+			return nil, fmt.Errorf("OPTIONAL MATCH requires a typed MATCH without bounded paths")
+		}
+		for _, filter := range extractKeyValuePairs(filters) {
+			name, _, _ := strings.Cut(filter.Key, ".")
+			if p.matchVariables[name] == nil {
+				return nil, fmt.Errorf("variable %q is not defined in MATCH", name)
+			}
+		}
 	}
 	for p.current.Type == OPTIONAL {
 		path, err := p.parseOptionalMatch()
@@ -700,6 +708,7 @@ func (p *Parser) parseReturnClause() (*ReturnClause, error) {
 // parseReturnItems parses a list of return items
 func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 	var items []*ReturnItem
+	var hasAggregate, returnsAggregateNode bool
 
 	for {
 		var item ReturnItem
@@ -788,6 +797,11 @@ func (p *Parser) parseReturnItems() ([]*ReturnItem, error) {
 			p.advance()
 		}
 
+		hasAggregate = hasAggregate || item.Aggregate != ""
+		returnsAggregateNode = returnsAggregateNode || nodeRef == "aggregate"
+		if hasAggregate && returnsAggregateNode {
+			return nil, fmt.Errorf("rename the variable \"aggregate\" to avoid a conflict with aggregate results")
+		}
 		items = append(items, &item)
 
 		if p.current.Type != COMMA {

@@ -15,6 +15,7 @@ type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string
 
 interface ResultsDisplayProps {
   result: string | null;
+  trace?: boolean;
   error: string | null;
   message?: string | null;
   darkTheme: boolean;
@@ -75,7 +76,7 @@ export default function ResultsDisplay(props: ResultsDisplayProps) {
       {message || result || <div><strong>No results yet</strong><p>Run a query to see matching resources.</p></div>}
     </div>;
   }
-  const list = data && typeof data === 'object' && !Array.isArray(data) ? data.findings : null;
+  const list = props.trace && data && typeof data === 'object' && !Array.isArray(data) ? data.findings : null;
   const findings = Array.isArray(list) && list.every(isFinding) ? list : undefined;
   const initial = findings ? 'findings' : format;
   return <ResultViews key={initial} {...props} initial={initial} findings={findings} data={data} />;
@@ -113,7 +114,7 @@ function ResultViews({ data, initial, findings, result, message, darkTheme, filt
                 setView(next);
                 document.getElementById(`${id}-${next}`)?.focus();
               }}>
-              {tab === 'findings' ? 'Findings' : tab.toUpperCase()}
+              {tab === 'findings' ? 'Trace checks' : tab.toUpperCase()}
             </button>
           ))}
         </div>
@@ -127,7 +128,7 @@ function ResultViews({ data, initial, findings, result, message, darkTheme, filt
           <circle cx="6.5" cy="6.5" r="5" /><path d="m10 10 4.5 4.5" />
         </svg>
         <input type="search" value={query} onChange={e => setQuery(e.target.value)}
-          aria-label="Search results" placeholder="Search results..." />
+          aria-label="Search results" placeholder={view === 'findings' ? 'Search trace checks…' : 'Search results...'} />
       </label>
       <div key={view} id={id} role="tabpanel" aria-labelledby={`${id}-${view}`} className="results-content" tabIndex={0}>
         {message && <p role="status" className="results-notice">{message}</p>}
@@ -142,7 +143,7 @@ function ResultViews({ data, initial, findings, result, message, darkTheme, filt
           </ul>
         ) : source !== undefined ? (
           <SyntaxHighlighter wrapLongLines lineProps={() => ({})} language={view} useInlineStyles={false}>{source}</SyntaxHighlighter>
-        ) : <p className="results-notice" role="status">{term ? 'No matching results' : 'No findings'}</p>}
+        ) : <p className="results-notice" role="status">{term ? 'No matching results' : 'No trace checks'}</p>}
       </div>
     </div>
   );
