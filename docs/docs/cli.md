@@ -16,7 +16,7 @@ cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.met
 
 By default, `query` prints the fields in `RETURN` as JSON. Add `--graph` to get both `Data` and `Graph`. Follow `Graph.Edges` to pair each Service with its Pods. A Service that selects several Pods can appear just once in `Data`.
 
-Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
+Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Custom kinds include their API group, as in `Policy.foo.example/default/gate`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
 
 - `--format yaml` prints YAML with lowercase graph keys.
 - `-r` or `--raw-output` disables JSON highlighting. Piped JSON is already uncolored.
@@ -51,19 +51,6 @@ cyphernetes query -f docs/static/playground/shop.yaml \
 ```
 
 `EXPLAIN` shows the plan without listing resources. Here the Deployment's Pod template labels must contain every entry in the Service selector. To see which objects match, remove `EXPLAIN` and pass `--graph`. The shell also accepts `EXPLAIN`.
-
-## Watch a query
-
-```bash
-cyphernetes query -n production --interval 5s --graph '
-  WATCH MATCH (s:Service {name: "checkout"})
-  OPTIONAL MATCH (s)->(p:Pod)
-  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
-```
-
-`WATCH` prints the first result as one JSON line, then prints only changes. It waits two seconds between reads by default. Changes between polls can go unnoticed. Press Ctrl+C to stop.
-
-Use `-f PATH` to reread a file or directory on each poll. `WATCH` requires JSON and a read-only query. It rejects stdin and `IN`.
 
 ## Trace an Ingress or Service
 
@@ -113,37 +100,13 @@ Restart the shell and run `:backends checkout` to list the Pods selected by the 
 
 ## Web
 
-Open the URL printed by one of these commands. The server listens on `127.0.0.1` and tries port 8080 first. Pass `--port 0` to let the system choose a free port. Stop the server with Ctrl+C.
-
 ```bash
-cyphernetes web --context staging -n shop
-cyphernetes web -f examples/trace/shop.yaml
+cyphernetes web -f examples/trace/shop.yaml -n production
+cyphernetes web --context staging -n shop --dry-run
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Live `web` sessions use your Kubernetes credentials and can make changes. File and trace sessions are read-only. The server loads files once at startup. Choose a namespace in the header or with `-n`.
-
-### Investigate a path
-
-1. Run the third command from the repository root. The trace shows a missing Service on `/offers`. The editor contains a query for complete paths.
-2. Choose `Service/production/checkout` under **Inspect resource** or click it on the map. Compare the Service selector and EndpointSlice label. Select `pods` and click **Expand** to run a new query, add its results to the map and append it to the editor.
-3. Select one statement and press Shift+Enter to run it. With no selection, **Run query** runs all statements. **Trace ingress/shop** restores the original investigation.
-
-Use `EXPLAIN` to inspect the plan or `WATCH` to repeat a single read every two seconds. Editing the query, changing namespaces, an error or **Stop watching** ends polling.
-
-### Reading the graph
-
-Focus a resource and press Enter to inspect it. Use **Fit view** to see the full graph. Search findings or inspect YAML and JSON in the results pane. **Hide results** gives the graph more space.
-
-Choose **Light**, **Dark**, **Forest**, **Desert**, **Ocean** or **Autumn** in the top bar. The browser remembers the theme for this server address and port. Fonts and interface assets ship with the binary.
-
-### Save a runbook
-
-Separate statements with semicolons and add notes with `//`. Open **Runbooks**, enter a name and choose **Save** to store the text in this browser for the current server address and port. **Download .cypher** saves a portable copy.
-
-Try **Open .cypher** with `examples/trace/checkout.cypher`. Loading the file fills the editor without running it. Review the queries, context and namespace before execution. You can edit the text, but the server rejects writes and context switches on replay. **New query** clears the editor and restores the session’s original mode.
-
-A runbook saves queries and notes. Save a [snapshot](./offline.md) separately to reproduce the results. Review both files before sharing.
+Open the printed address. File and trace sessions are read-only. Live `web` sessions can write to the cluster. See [Start and run queries](./web-client/queries.md), [Investigate a route](./web-client/relationships.md) and [Saved queries and history](./web-client/runbooks.md).
 
 ## Custom Relationships
 
@@ -193,8 +156,8 @@ Build binaries before and after the discovery change. From the repository root o
 
 | Case | Before | On demand | OpenAPI requests | All requests |
 | --- | ---: | ---: | ---: | ---: |
-| Pod lookup | 131 ms | 53 ms | 26 → 0 | 55 → 28 |
-| Service → Pod | 156 ms | 63 ms | 26 → 0 | 57 → 29 |
-| First shell prompt | 130 ms | 46 ms | 26 → 0 | 80 → 27 |
+| Pod lookup | 132 ms | 55 ms | 26 → 0 | 55 → 28 |
+| Service → Pod | 157 ms | 60 ms | 26 → 0 | 57 → 29 |
+| First shell prompt | 127 ms | 50 ms | 26 → 0 | 80 → 27 |
 
 The times are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Cluster size, API latency and discovery support affect live results.
