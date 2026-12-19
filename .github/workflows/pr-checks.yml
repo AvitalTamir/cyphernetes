@@ -12,10 +12,35 @@ jobs:
       uses: actions/setup-go@v4
       with:
         go-version-file: go.mod
+    - name: Check the baseline manifests
+      uses: ./
+      with:
+        path: examples/checks/before
+        rules: examples/checks/.cyphernetes
+    - name: Check the changed manifests
+      id: regression
+      continue-on-error: true
+      uses: ./
+      with:
+        path: examples/checks/after
+        base: examples/checks/before
+        rules: examples/checks/.cyphernetes
+    - name: Verify the check caught the regression
+      if: steps.regression.outcome != 'failure'
+      run: exit 1
+    - name: Build the standalone kubectl plugin
+      run: go build -C cmd/kubectl-cypher -o "$RUNNER_TEMP/kubectl-cypher" .
     - name: Setup Kind
       uses: engineerd/setup-kind@v0.5.0
       with:
         version: "v0.24.0"
+    - name: Trace a partial Ingress path in Kind
+      run: |
+        kubectl create namespace trace-test
+        kubectl create service clusterip checkout --tcp=80:80 -n trace-test
+        kubectl create ingress shop -n trace-test --rule="shop.example.com/checkout=checkout:80" --rule="shop.example.com/offers=missing:80"
+        go run ./cmd/cyphernetes trace ingress/shop -n trace-test --json | tee trace.json
+        jq -e 'any(.graph.Nodes[]; .Name == "checkout") and any(.findings[]; .status == "warning" and (tostring | contains("missing")))' trace.json
     - name: Install Envtest
       run: |
         go install sigs.k8s.io/controller-runtime/tools/setup-envtest@latest

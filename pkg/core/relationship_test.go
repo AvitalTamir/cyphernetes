@@ -278,7 +278,7 @@ func TestMatchRelationshipPairsLeft(t *testing.T) {
 	criterion := MatchCriterion{FieldA: "$.metadata.labels", FieldB: "$.spec.selector.matchLabels", ComparisonType: ContainsAll}
 	rule := RelationshipRule{MatchCriteria: []MatchCriterion{criterion}}
 	got := matchRelationshipPairs([]object{a, other}, []object{b}, rule, Left)
-	if !reflect.DeepEqual(got, []relationshipPair{{Left: b, Right: a, Criterion: criterion}}) {
+	if !reflect.DeepEqual(got, []relationshipPair{{Left: b, Right: a, Criterion: criterion, Reversed: true}}) {
 		t.Errorf("unexpected relationship matches: %#v", got)
 	}
 }

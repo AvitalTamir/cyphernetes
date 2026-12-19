@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -22,7 +23,11 @@ func TestRunQuery(t *testing.T) {
 	}
 
 	// Exercise the actual command, including discovery, without a cluster.
+	var schemaRequests atomic.Int32
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/openapi/") {
+			schemaRequests.Add(1)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api":
@@ -87,6 +92,9 @@ contexts:
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			err := cmd.Run()
+			if n := schemaRequests.Swap(0); (tc.name == "json" || tc.name == "graph") && n != 0 {
+				t.Errorf("expected no OpenAPI requests for %v, got %d", tc.args, n)
+			}
 			if (err != nil) != (tc.wantErr != "") || !strings.Contains(stderr.String(), tc.wantErr) {
 				t.Fatalf("exit %v, stderr %q", err, stderr.String())
 			}

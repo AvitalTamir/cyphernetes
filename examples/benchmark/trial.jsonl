@@ -1,0 +1,11 @@
+{"tool": "kubectl", "args": ["get", "ingresses", "-o", "custom-columns=NAME:.metadata.name,HOSTS:.spec.rules[*].host,SERVICES:.spec.rules[*].http.paths[*].backend.service.name,DEFAULT:.spec.defaultBackend.service.name"], "ms": 317.8, "tokens": 12}
+{"tool": "kubectl", "args": ["ingresses", "-o", "custom-columns=NAME:.metadata.name,HOSTS:.spec.rules[*].host,SERVICES:.spec.rules[*].http.paths[*].backend.service.name,DEFAULT:.spec.defaultBackend.service.name"], "ms": 40.3, "tokens": 22}
+{"tool": "kubectl", "args": ["services", "-o", "custom-columns=NAME:.metadata.name,SELECTOR:.spec.selector"], "ms": 209.0, "tokens": 22}
+{"tool": "kubectl", "args": ["pods", "-o", "custom-columns=NAME:.metadata.name,LABELS:.metadata.labels,OWNER:.metadata.ownerReferences[*].name"], "ms": 134.3, "tokens": 56}
+{"tool": "kubectl", "args": ["deployments", "-o", "custom-columns=NAME:.metadata.name,LABELS:.spec.template.metadata.labels,CONTAINERS:.spec.template.spec.containers[*].name,FROM:.spec.template.spec..configMapRef.name,KEY:.spec.template.spec..configMapKeyRef.name,VOLUME:.spec.template.spec..configMap.name"], "ms": 41.1, "tokens": 87}
+{"tool": "kubectl", "args": ["ingresses", "store", "-o", "jsonpath={range .spec.rules[*].http.paths[*]}{.path}{\" -> \"}{.backend.service.name}{\"\\n\"}{end}"], "ms": 39.4, "tokens": 9}
+{"tool": "query", "args": ["MATCH (i:Ingress)->(s:Service) WHERE NOT (s)->(:Pod) RETURN i.metadata.name, s.metadata.name, s.spec.selector"], "ms": 906.7, "tokens": 41}
+{"tool": "query", "args": ["MATCH (p:Pod) RETURN p.metadata.name, p.metadata.labels"], "ms": 21.5, "tokens": 81}
+{"tool": "explain_relationship", "args": ["MATCH (d:Deployment)->(c:ConfigMap) WHERE c.metadata.name = \"shop-settings\" RETURN d.metadata.name, c.metadata.name"], "ms": 22.1, "tokens": 160}
+{"tool": "explain_relationship", "args": ["MATCH (i:Ingress)->(s:Service)->(d:Deployment) RETURN i.metadata.name, s.metadata.name, d.metadata.name"], "ms": 21.9, "tokens": 190}
+{"tool": "query", "args": ["MATCH (i:Ingress)->(s:Service)->(d:Deployment) RETURN i.metadata.name, i.spec.rules, s.metadata.name, s.spec.selector, d.metadata.name, d.spec.template.metadata.labels"], "ms": 82.0, "tokens": 174}

@@ -20,14 +20,61 @@ type matchRow struct {
 	edges []Edge
 }
 
+func (row matchRow) path() string {
+	var path strings.Builder
+	last := ""
+	for _, edge := range row.edges {
+		if last != edge.To {
+			if path.Len() > 0 {
+				path.WriteString(", ")
+			}
+			path.WriteString(edge.To)
+		}
+		path.WriteString(" -> ")
+		path.WriteString(edge.From)
+		last = edge.From
+	}
+	if path.Len() == 0 {
+		for _, node := range row.nodes {
+			return node.Key()
+		}
+	}
+	return path.String()
+}
+
+func (q *QueryExecutor) validateMatchKinds(c *MatchClause) error {
+	kinds := make(map[string]string)
+	for _, node := range c.Nodes {
+		props := node.ResourceProperties
+		if first, ok := kinds[props.Name]; ok && first != props.Kind {
+			a, err := q.findGVR(first)
+			if err != nil {
+				return err
+			}
+			b, err := q.findGVR(props.Kind)
+			if err != nil {
+				return err
+			}
+			if a != b {
+				return fmt.Errorf("variable %q has conflicting kinds", props.Name)
+			}
+		}
+		kinds[props.Name] = props.Kind
+	}
+	return nil
+}
+
 func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
+	if err := q.validateMatchKinds(c); err != nil {
+		return err
+	}
 	state.matchNodes = c.Nodes
 	objects := make(map[Node]*binding)
 	visited := make(map[string]bool)
 	for _, pattern := range c.Nodes {
 		props := pattern.ResourceProperties
 		if props.Kind == "" {
-			kinds, err := FindPotentialKindsIntersection(c.Relationships, q.provider)
+			kinds, err := q.potentialKinds(c.Relationships)
 			if err != nil || len(kinds) != 1 {
 				return fmt.Errorf("unable to determine kind for node %q", props.Name)
 			}
@@ -46,6 +93,16 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 			}
 			objects[node] = &binding{Node: node, resource: resource, index: -1}
 		}
+	}
+
+	if len(c.Relationships) == 1 && c.Relationships[0].MaxHops > 0 {
+		rows, err := q.variablePaths(c.Relationships[0], state, objects)
+		if err != nil {
+			return err
+		}
+		state.rows = rows
+		state.project(c.Nodes)
+		return nil
 	}
 
 	// Separate patterns have independent rows. Within each connected pattern,
@@ -88,16 +145,29 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 				if l == r && ln != rn {
 					continue
 				}
+				edge := Edge{From: rn.Key(), To: ln.Key(), Type: string(typ)}
+				if state.evidence {
+					edge.Evidence = pair.evidence()
+				}
 				link := matchRow{
 					nodes: map[string]*binding{l: objects[ln], r: objects[rn]},
-					edges: []Edge{{From: rn.Key(), To: ln.Key(), Type: string(typ)}},
+					edges: []Edge{edge},
 				}
 				key := link.nodes[anchor]
 				byAnchor[key] = append(byAnchor[key], link)
 			}
+			// The last join can fill an unordered page without materializing every path.
+			limit := -1
+			if len(pending) == 0 && len(c.Optional) == 0 {
+				limit = pathPageSize(state.pathPage)
+			}
 			var joined []matchRow
+		join:
 			for _, row := range rows {
 				for _, link := range byAnchor[row.nodes[anchor]] {
+					if len(joined) == limit {
+						break join
+					}
 					if visited[l] && row.nodes[l] != link.nodes[l] || visited[r] && row.nodes[r] != link.nodes[r] {
 						continue
 					}
@@ -112,7 +182,17 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 		state.rows = append(state.rows, rows...)
 	}
 
-	// Project each resource once, even for SET and DELETE on a shared node.
+	state.project(c.Nodes)
+	for _, extra := range c.Optional {
+		if err := q.optionalMatch(extra, state); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Project each resource once, even for SET and DELETE on a shared node.
+func (state *executionState) project(patterns []*NodePattern) {
 	selected := make(map[string][]map[string]interface{})
 	for _, row := range state.rows {
 		for id, b := range row.nodes {
@@ -122,10 +202,77 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 			}
 		}
 	}
-	for id := range visited {
+	for _, pattern := range patterns {
+		id := pattern.ResourceProperties.Name
 		state.setResources(id, selected[id])
 	}
+}
+
+// Join whole paths. A failed second hop must not leave a partial match
+// or drop the row that supplied the anchor.
+func (q *QueryExecutor) optionalMatch(c *MatchClause, state *executionState) error {
+	state.optional = true
+	anchor := c.Nodes[0].ResourceProperties.Name
+	resources, _ := state.getResources(anchor)
+	sub := newExecutionState()
+	sub.namespace, sub.evidence = state.namespace, state.evidence
+	sub.setResources(anchor, resources)
+	if len(resources) > 0 {
+		if err := q.match(c, sub); err != nil {
+			return err
+		}
+	}
+	for _, n := range c.Nodes[1:] {
+		id := n.ResourceProperties.Name
+		found, _ := sub.getResources(id)
+		state.setResources(id, found)
+	}
+	paths := make(map[Node][]matchRow)
+	for _, path := range sub.rows {
+		node := path.nodes[anchor].Node
+		delete(path.nodes, anchor)
+		paths[node] = append(paths[node], path)
+	}
+	var joined []matchRow
+	for _, row := range state.rows {
+		b := row.nodes[anchor]
+		if b == nil || len(paths[b.Node]) == 0 {
+			joined = append(joined, row)
+			continue
+		}
+		for _, path := range paths[b.Node] {
+			nodes := maps.Clone(row.nodes)
+			maps.Copy(nodes, path.nodes)
+			joined = append(joined, matchRow{nodes: nodes, edges: append(slices.Clip(row.edges), path.edges...)})
+		}
+	}
+	state.rows = joined
 	return nil
+}
+
+func originalVariable(id string) string {
+	if i := strings.LastIndex(id, "__exp__"); i >= 0 {
+		return id[:i]
+	}
+	return id
+}
+
+// Share one binding per resource across kindless branches so projection,
+// aggregates and pagination all see the same resources.
+func (s *executionState) mergeBranches(patterns []*NodePattern) {
+	bindings := make(map[Node]*binding)
+	for i, row := range s.rows {
+		s.rows[i].nodes = make(map[string]*binding, len(row.nodes))
+		for id, b := range row.nodes {
+			node := b.Node
+			node.Id = originalVariable(id)
+			if bindings[node] == nil {
+				bindings[node] = &binding{Node: node, resource: b.resource, index: -1}
+			}
+			s.rows[i].nodes[node.Id] = bindings[node]
+		}
+	}
+	s.project(patterns)
 }
 
 func (s *executionState) page(c *ReturnClause, result *QueryResult, ids []string) {
@@ -173,7 +320,10 @@ func (s *executionState) page(c *ReturnClause, result *QueryResult, ids []string
 		page := []interface{}{}
 		seen := make(map[int]bool)
 		for _, row := range s.rows {
-			if b := row.nodes[id]; b != nil && !seen[b.index] {
+			b := row.nodes[id]
+			if s.optional && b == nil {
+				page = append(page, nil)
+			} else if b != nil && (s.optional || !seen[b.index]) {
 				seen[b.index] = true
 				page = append(page, data[b.index])
 			}

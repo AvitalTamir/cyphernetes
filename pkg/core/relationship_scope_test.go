@@ -16,9 +16,9 @@ func TestRelationshipPairsKeepScopeAndEvidence(t *testing.T) {
 	c := testPod("web-a", "dev", "web", 1)
 	pairs := matchRelationshipPairs([]map[string]interface{}{a, b, c}, []map[string]interface{}{prod, dev}, rule, Left)
 	want := []relationshipPair{
-		{Left: prod, Right: a, Criterion: rule.MatchCriteria[0]},
-		{Left: prod, Right: b, Criterion: rule.MatchCriteria[0]},
-		{Left: dev, Right: c, Criterion: rule.MatchCriteria[0]},
+		{Left: prod, Right: a, Criterion: rule.MatchCriteria[0], Reversed: true},
+		{Left: prod, Right: b, Criterion: rule.MatchCriteria[0], Reversed: true},
+		{Left: dev, Right: c, Criterion: rule.MatchCriteria[0], Reversed: true},
 	}
 	if !reflect.DeepEqual(pairs, want) {
 		t.Fatalf("unexpected Service/Pod pairs: %#v", pairs)
@@ -57,6 +57,17 @@ func TestRelationshipReferenceScope(t *testing.T) {
 	owner["apiVersion"] = "other/v1"
 	if matches(ReplicasetOwnPod, pod, owner) {
 		t.Fatal("owner with the same kind from another API group should not match")
+	}
+
+	pod["spec"] = object{"ephemeralContainers": []any{object{
+		"envFrom": []any{object{"configMapRef": object{"name": "settings"}}},
+		"env":     []any{object{"valueFrom": object{"configMapKeyRef": object{"name": "flags"}}}},
+	}}}
+	for _, name := range []string{"settings", "flags"} {
+		config := object{"metadata": object{"name": name, "namespace": "prod"}}
+		if !matches("CONFIGMAP_INSPEC_PODS", pod, config) {
+			t.Errorf("missing ephemeral container reference to ConfigMap %q", name)
+		}
 	}
 
 	hook := object{"webhooks": []interface{}{

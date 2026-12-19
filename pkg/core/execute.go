@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,17 +12,32 @@ import (
 )
 
 func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, opts ...ExecuteOption) (QueryResult, error) {
-	state := newExecutionState()
-	state.dryRun = resolveExecuteOptions(opts).dryRun
-	return q.executeSingleQuery(ast, namespace, state)
+	return q.execute(ast, namespace, nil, opts...)
 }
 
-func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState) (QueryResult, error) {
+func (q *QueryExecutor) execute(ast *Expression, namespace string, original []*NodePattern, opts ...ExecuteOption) (QueryResult, error) {
+	state := newExecutionState()
+	options := resolveExecuteOptions(opts)
+	state.dryRun = options.dryRun
+	state.evidence = options.evidence
+	result, err := q.executeSingleQuery(ast, namespace, state, original)
+	if err == nil && options.paths != nil {
+		for _, row := range state.rows {
+			*options.paths = append(*options.paths, row.path())
+		}
+	}
+	return result, err
+}
+
+func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState, original []*NodePattern) (QueryResult, error) {
 	if ast == nil {
 		return QueryResult{}, fmt.Errorf("empty query: ast cannot be nil")
 	}
 
 	state.namespace = namespace
+	if len(ast.Clauses) == 2 {
+		state.pathPage, _ = ast.Clauses[1].(*ReturnClause)
+	}
 	executionConfigMu.Lock()
 	if AllNamespaces {
 		state.namespace = ""
@@ -148,7 +164,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 				foreignNode.ResourceProperties.Kind = foreignKind
 
-				var relType RelationshipType
+				var rule RelationshipRule
 				targetGVR, err := q.findGVR(node.ResourceProperties.Kind)
 				if err != nil {
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
@@ -166,21 +182,21 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
 				}
 
-				for _, resourceRelationship := range relationshipRules {
-					if (strings.EqualFold(targetGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindB)) ||
-						(strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(targetGVR.Resource, resourceRelationship.KindB)) {
-						relType = resourceRelationship.Relationship
+				rules, err := q.RelationshipRules()
+				if err != nil {
+					return *results, err
+				}
+				target, foreign := ruleResource(targetGVR), ruleResource(foreignGVR)
+				for _, resourceRelationship := range rules {
+					if (strings.EqualFold(target, resourceRelationship.KindA) && strings.EqualFold(foreign, resourceRelationship.KindB)) ||
+						(strings.EqualFold(foreign, resourceRelationship.KindA) && strings.EqualFold(target, resourceRelationship.KindB)) {
+						rule = resourceRelationship
 					}
 				}
 
-				if relType == "" {
+				if rule.Relationship == "" {
 					// no relationship type found, error out
-					return *results, fmt.Errorf("relationship type not found between %s and %s", targetGVR.Resource, foreignGVR.Resource)
-				}
-
-				rule, err := findRuleByRelationshipType(relType)
-				if err != nil {
-					return *results, fmt.Errorf("error determining relationship type >> %s", err)
+					return *results, fmt.Errorf("relationship type not found between %s and %s", target, foreign)
 				}
 
 				// Now according to which is the node that needs to be created, we'll construct the spec from the node properties and from the relevant part of the spec that's defined in the relationship
@@ -192,7 +208,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				var defaultPropFields []string
 				var foreignDefaultPropFields []string
 
-				if rule.KindA == targetGVR.Resource {
+				if strings.EqualFold(rule.KindA, target) {
 					criteriaField = rule.MatchCriteria[0].FieldA
 					foreignCriteriaField = rule.MatchCriteria[0].FieldB
 
@@ -202,7 +218,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 						foreignDefaultPropFields = append(foreignDefaultPropFields, prop.FieldB)
 					}
 
-				} else if rule.KindA == foreignGVR.Resource {
+				} else if strings.EqualFold(rule.KindA, foreign) {
 					criteriaField = rule.MatchCriteria[0].FieldB
 					foreignCriteriaField = rule.MatchCriteria[0].FieldA
 
@@ -381,6 +397,10 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 			}
 
 		case *ReturnClause:
+			if original != nil {
+				state.mergeBranches(original)
+				original = nil
+			}
 			nodeIds := []string{}
 			for _, item := range c.Items {
 				// generate a unique list of nodeIds
@@ -424,6 +444,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					results.Data[nodeId] = []interface{}{}
 				}
 				var aggregateResult interface{}
+				if strings.EqualFold(item.Aggregate, "COUNT") {
+					aggregateResult = 0
+				}
 
 				for idx, resource := range resources {
 					// Ensure that the results.Data[nodeId] slice has enough elements to store the current resource.
@@ -442,9 +465,6 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 
 					switch strings.ToUpper(item.Aggregate) {
 					case "COUNT":
-						if aggregateResult == nil {
-							aggregateResult = 0
-						}
 						aggregateResult = aggregateResult.(int) + 1
 					case "SUM":
 						if result != nil {
@@ -702,11 +722,18 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 							} else if len(pathParts) > 1 {
 								// Restore nested structure
 								nestedMap := currentMap
-								for i := 0; i < len(pathParts)-1; i++ {
-									if _, exists := nestedMap[pathParts[i]]; !exists {
-										nestedMap[pathParts[i]] = make(map[string]interface{})
+								for _, part := range pathParts[:len(pathParts)-1] {
+									// An earlier projection can point into the source object.
+									// Copy this level before adding a sibling field.
+									value := nestedMap[part]
+									child, ok := value.(map[string]any)
+									if value != nil && !ok {
+										return *results, fmt.Errorf("conflicting RETURN fields at %q", part)
 									}
-									nestedMap = nestedMap[pathParts[i]].(map[string]interface{})
+									next := make(map[string]any, len(child)+1)
+									maps.Copy(next, child)
+									nestedMap[part] = next
+									nestedMap = next
 								}
 								nestedMap[pathParts[len(pathParts)-1]] = result
 								continue
@@ -738,13 +765,16 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 			}
 
-			if len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
+			if state.optional || len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
 				state.page(c, results, nodeIds)
 			}
 
 		default:
 			return *results, fmt.Errorf("unknown clause type: %T", c)
 		}
+	}
+	if original != nil { // SET or DELETE without RETURN
+		state.mergeBranches(original)
 	}
 	results.Graph = buildGraph(state.rows)
 	return *results, nil
