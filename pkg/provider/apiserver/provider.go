@@ -846,7 +846,7 @@ func (g *schemaGroup) load() (map[string][]string, error) {
 // GetOpenAPIResourceSpecsForKind loads only the kind's group/version, including
 // local definitions referenced by its schemas.
 func (p *APIServerProvider) GetOpenAPIResourceSpecsForKind(kind string) (map[string][]string, error) {
-	gvr, err := p.FindGVR(kind)
+	gvr, err := p.findGVRForResourceOperation(kind)
 	if err != nil {
 		return nil, err
 	}

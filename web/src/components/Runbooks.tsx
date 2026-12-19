@@ -40,7 +40,7 @@ export default function Runbooks({ query, onLoad }: Props) {
       setBooks(saved.filter((b: Runbook) => typeof b?.name === 'string' && typeof b.query === 'string'));
     } catch {
       setBooks([]);
-      setError('Could not read saved runbooks in this browser.');
+      setError('Could not read saved queries in this browser.');
     }
   }
 
@@ -77,16 +77,16 @@ export default function Runbooks({ query, onLoad }: Props) {
 
   return (
     <>
-      <button type="button" className="tool-button" ref={button} aria-haspopup="dialog" title="Runbooks" aria-label="Runbooks"
+      <button type="button" className="tool-button" ref={button} aria-haspopup="dialog" title="Saved queries" aria-label="Saved queries"
         aria-expanded={!!anchor} onClick={() => anchor ? close() : open()}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
           strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
-          <path d="M8 3.8C6.2 2.6 4 2.3 1.5 2.6v10C4 12.3 6.2 12.6 8 13.8c1.8-1.2 4-1.5 6.5-1.2v-10C12 2.3 9.8 2.6 8 3.8Zm0 0v10" />
+          <path d="M4 2h8v12l-4-3-4 3z" />
         </svg>
-        <span>Runbooks</span>
+        <span>Saved queries</span>
       </button>
       {anchor && createPortal(
-        <dialog className="runbooks-panel" ref={panel} aria-label="Runbooks" onCancel={close}
+        <dialog className="runbooks-panel" ref={panel} aria-label="Saved queries" onCancel={close}
           style={{
             top: anchor.bottom + 8,
             maxHeight: `calc(100dvh - ${anchor.bottom + 20}px)`,
@@ -98,15 +98,16 @@ export default function Runbooks({ query, onLoad }: Props) {
             if (e.key === 'Escape') { e.preventDefault(); close(); }
           }}>
           <header>
-            <h2>Runbooks</h2>
-            <button type="button" className="runbooks-icon" aria-label="Close runbooks" onClick={close}>
+            <h2>Saved queries</h2>
+            <button type="button" className="runbooks-icon" aria-label="Close saved queries" onClick={close}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
             </button>
           </header>
+          <p>Save queries and comments to run again later. Results aren’t included.</p>
           <div className="runbooks-entry">
-            <input aria-label="Runbook name" placeholder="Runbook name" value={name}
+            <input aria-label="Query name" placeholder="Query name" value={name}
               onChange={e => setName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
             <button type="button" className="runbooks-save" disabled={!canSave} onClick={save}>
@@ -117,7 +118,7 @@ export default function Runbooks({ query, onLoad }: Props) {
           {books.length ? (
             <>
               <p>Saved in this browser</p>
-              <ul aria-label="Saved runbooks">
+              <ul aria-label="Saved in this browser">
                 {books.map(book => (
                   <li key={book.name}>
                     <button type="button" className="runbooks-load" title={book.name}
@@ -139,8 +140,8 @@ export default function Runbooks({ query, onLoad }: Props) {
             </>
           ) : !error && (
             <p className="runbooks-empty" role="status">
-              <strong>No saved runbooks</strong>
-              {query.trim() ? 'Give your query a name to save it in this browser.' : 'Write a query or open a .cypher file to get started.'}
+              <strong>No saved queries</strong>
+              {query.trim() ? 'Name this query to save it in this browser.' : 'Write a query or open a .cypher file to get started.'}
             </p>
           )}
           <footer>
@@ -151,9 +152,9 @@ export default function Runbooks({ query, onLoad }: Props) {
                 e.target.value = '';
               }} />
             <button type="button" onClick={() => file.current?.click()}>Open .cypher</button>
-            {query.trim() && <a download={`${title.replace(/\.cypher$/i, '') || 'runbook'}.cypher`}
+            {query.trim() && <a download={`${title.replace(/\.cypher$/i, '') || 'query'}.cypher`}
               href={`data:text/plain;charset=utf-8,${encodeURIComponent(query)}`}>Download .cypher</a>}
-            <p>Use <code>//</code> for comments and <code>;</code> to separate queries.</p>
+            <p>Files open in read-only mode. Click <strong>Run query</strong> when ready.</p>
           </footer>
         </dialog>,
         document.body

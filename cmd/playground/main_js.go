@@ -14,9 +14,6 @@ import (
 
 func run(yaml, query string) (core.QueryResult, error) {
 	mode, query := core.SplitMode(query)
-	if mode == "WATCH" {
-		return core.QueryResult{}, fmt.Errorf("use WATCH in the CLI or web client")
-	}
 	ast, err := core.ParseReadOnly(query)
 	if err != nil {
 		return core.QueryResult{}, err
