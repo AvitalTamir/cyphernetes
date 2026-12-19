@@ -1,14 +1,9 @@
 package main
 
 import (
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
-
-	"github.com/avitaltamir/cyphernetes/pkg/core"
-	"github.com/avitaltamir/cyphernetes/pkg/provider/apiserver"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type CyphernetesCompleter struct{}
@@ -34,21 +29,23 @@ func (c *CyphernetesCompleter) Do(line []rune, pos int) ([][]rune, int) {
 			} else {
 				identifier = strings.SplitAfter(lastWord, ":")[1]
 			}
-			resourceKinds := getResourceKinds(identifier)
-			for _, kind := range resourceKinds {
+			for _, kind := range getResourceKinds() {
 				if strings.HasPrefix(kind, identifier) {
-					suggestion := string(kind)[len(identifier):]
+					suggestion := kind[len(identifier):]
 					suggestions = append(suggestions, []rune(suggestion))
 				}
 			}
 		} else if isJSONPathContext(lineStr, pos, lastWord) {
 			identifier := strings.Split(lastWord, ".")[0]
 			kind := getKindForIdentifier(lineStr, identifier)
-			treeStructure, err := fetchResourceTreeStructureForKind(kind)
+			if kind == "" || executor == nil {
+				return nil, len(lastWord)
+			}
+			description, err := executor.Describe(kind)
 			matchedWord := strings.Replace(lastWord, identifier, "$", 1)
 			if err == nil {
 				currentLevelSuggestions := make(map[string]bool)
-				for _, node := range treeStructure {
+				for _, node := range description.Fields {
 					node = "$." + node
 					if strings.HasPrefix(node, matchedWord) {
 						fullPath := strings.TrimPrefix(node[len(matchedWord):], ".")
@@ -124,6 +121,7 @@ func isMacroContext(line string) bool {
 }
 
 func getMacros() []string {
+	loadMacros()
 	macros := []string{}
 	for _, macro := range macroManager.Macros {
 		macros = append(macros, macro.Name)
@@ -131,110 +129,24 @@ func getMacros() []string {
 	return macros
 }
 
-func fetchResourceTreeStructureForKind(kind string) ([]string, error) {
-	if executor == nil {
-		return nil, fmt.Errorf("executor not initialized")
-	}
-
-	schemaName := getSchemaName(kind)
-	if schemaName == "" {
-		return nil, fmt.Errorf("schema not found for kind %s", kind)
-	}
-
-	fields, ok := core.ResourceSpecs[schemaName]
-	if !ok {
-		return nil, fmt.Errorf("resource %s not found in OpenAPI specs", schemaName)
-	}
-
-	return fields, nil
-}
-
-func getSchemaName(kind string) string {
-	for schemaName := range core.ResourceSpecs {
-		if strings.Contains(strings.ToLower(schemaName), strings.ToLower(kind)) {
-			parts := strings.Split(schemaName, ".")
-			if len(parts) >= 4 {
-				lastPart := parts[len(parts)-1]
-				if strings.EqualFold(lastPart+"s", kind) || strings.EqualFold(lastPart, kind) {
-					return schemaName
-				}
-			}
-		}
-	}
-
-	if gvr, ok := core.GvrCache[strings.ToLower(kind)]; ok {
-		pattern := fmt.Sprintf("io.k8s.api.%s.%s.%s", gvr.Group, gvr.Version, strings.TrimSuffix(kind, "s"))
-		if _, ok := core.ResourceSpecs[pattern]; ok {
-			return pattern
-		}
-	}
-
-	return ""
-}
-
 func getKindForIdentifier(line string, identifier string) string {
-	regex := regexp.MustCompile(`\((\w+):(\w+)`)
-	matches := regex.FindAllStringSubmatch(line, -1)
-	for _, match := range matches {
+	regex := regexp.MustCompile(`\((\w+):([\w.-]+)`)
+	for _, match := range regex.FindAllStringSubmatch(line, -1) {
 		if match[1] == identifier {
-			kind := match[2]
-			if executor != nil {
-				apiProvider, ok := executor.Provider().(*apiserver.APIServerProvider)
-				if !ok {
-					return kind
-				}
-
-				cache := apiProvider.GetGVRCacheSnapshot()
-				if gvr, ok := cache[strings.ToLower(kind)]; ok {
-					return findCanonicalKind(cache, gvr)
-				}
-
-				for k, gvr := range cache {
-					if strings.EqualFold(gvr.Resource, kind) ||
-						strings.EqualFold(strings.TrimSuffix(gvr.Resource, "s"), kind) ||
-						strings.EqualFold(k, kind) {
-						return findCanonicalKind(cache, gvr)
-					}
-				}
-			}
-			return kind
+			return match[2]
 		}
 	}
 	return ""
 }
 
-func findCanonicalKind(gvrCache map[string]schema.GroupVersionResource, gvr schema.GroupVersionResource) string {
-	for k, v := range gvrCache {
-		if v == gvr && !strings.Contains(k, "/") &&
-			!strings.HasSuffix(k, "List") &&
-			!strings.Contains(strings.ToLower(k), "s") {
-			return k
-		}
-	}
-	return strings.TrimSuffix(gvr.Resource, "s")
-}
-
-func getResourceKinds(identifier string) []string {
+func getResourceKinds() []string {
 	if executor == nil {
 		return nil
 	}
-
-	var kinds []string
-
-	apiProvider, ok := executor.Provider().(*apiserver.APIServerProvider)
-	if !ok {
-		fmt.Printf("Error: provider is not an APIServerProvider\n")
-		return kinds
+	if p, ok := executor.Provider().(interface{ GetKnownResourceKinds() []string }); ok {
+		return p.GetKnownResourceKinds()
 	}
-
-	cache := apiProvider.GetGVRCacheSnapshot()
-
-	for _, gvr := range cache {
-		if strings.HasPrefix(gvr.GroupResource().Resource, identifier) {
-			kinds = append(kinds, gvr.Resource)
-		}
-	}
-	return kinds
+	return nil
 }
 
 func isJSONPathContext(line string, pos int, lastWord string) bool {

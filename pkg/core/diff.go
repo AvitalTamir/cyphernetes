@@ -123,7 +123,7 @@ func diffGraph(objects []map[string]any) (map[Change]map[string]any, error) {
 		body["metadata"] = meta
 		graph[key] = body
 	}
-	for _, rule := range relationshipRules {
+	for _, rule := range GetRelationshipRules() {
 		// Selector and ownership criteria have the dependent on the left.
 		direction := Right
 		switch rule.Relationship {

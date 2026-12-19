@@ -41,6 +41,28 @@ sidebar_position: 4
   (e.g. `IN prod, staging MATCH (p:Pod) RETURN p.metadata.name`); an explicit
   `IN` clause overrides `--context` for that query.
 
+## Startup and discovery
+
+Live commands first ask Kubernetes which resource kinds and API versions are available. Starting the shell or web client, listing Pods and following a built-in relationship such as Service → Pod make no OpenAPI requests. Custom rules in `~/.cyphernetes/relationships.yaml` are available immediately.
+
+- Field completion loads the OpenAPI v3 document for the selected kind’s group and version.
+- For a typed relationship without a built-in or user-defined rule, Cyphernetes inspects the two endpoint groups for reference fields. Explicit rules take precedence over inferred fields.
+- A pattern that omits a resource kind can have a match in any group. Kindless expansion, relationship creation and the shell’s full rule commands can load all groups.
+
+Successful schema reads are cached in memory by provider and API version. The cache stores field paths, with no resource data or on-disk files. A fresh process discovers the cluster again. Restart a long-lived client after a CRD schema change.
+
+### Measure startup
+
+Build a binary from each revision and run `python3 examples/benchmark/startup.py /path/to/before /path/to/after` from the repository root on a POSIX system. The benchmark starts a loopback API and uses an isolated kubeconfig. It checks query results and waits for the first interactive prompt.
+
+| Case | Previous median | Lazy median | OpenAPI requests | All requests |
+| --- | ---: | ---: | ---: | ---: |
+| Pod lookup | 131 ms | 53 ms | 26 → 0 | 55 → 28 |
+| Service → Pod | 156 ms | 63 ms | 26 → 0 | 57 → 29 |
+| First shell prompt | 130 ms | 46 ms | 26 → 0 | 80 → 27 |
+
+These are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Real times depend on discovery support, cluster size and latency.
+
 ## Trace an Ingress or Service
 
 Run `cyphernetes trace ingress/shop -n production` or start at `service/checkout`. Use `--json` for findings, the graph and a follow-up query. Use `-f PATH` to read saved objects. See [Trace a broken route](./trace.md).

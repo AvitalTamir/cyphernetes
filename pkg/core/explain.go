@@ -170,7 +170,12 @@ func (q *QueryExecutor) Describe(kind string) (KindDescription, error) {
 	if err != nil {
 		return KindDescription{}, err
 	}
-	specs, err := q.GetOpenAPIResourceSpecs()
+	var specs map[string][]string
+	if scoped, ok := q.provider.(kindSchemas); ok {
+		specs, err = scoped.GetOpenAPIResourceSpecsForKind(kind)
+	} else {
+		specs, err = q.GetOpenAPIResourceSpecs()
+	}
 	if err != nil {
 		return KindDescription{}, err
 	}
@@ -186,7 +191,7 @@ func (q *QueryExecutor) Describe(kind string) (KindDescription, error) {
 	}
 	slices.Sort(d.Fields)
 	d.Fields = slices.Compact(d.Fields)
-	for _, rule := range relationshipRules {
+	for _, rule := range GetRelationshipRules() {
 		other := rule.KindA
 		if rule.KindA == gvr.Resource {
 			other = rule.KindB

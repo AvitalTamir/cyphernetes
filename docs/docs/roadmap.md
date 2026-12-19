@@ -26,6 +26,10 @@ The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, valid
 
 [Trace an Ingress or Service](./trace.md) to see missing backends, endpoint readiness and Pod warnings. A denied read leaves the earlier hops visible.
 
+## Faster startup
+
+[On-demand schema discovery](./cli.md#startup-and-discovery) keeps the initial prompt and built-in queries independent of the OpenAPI endpoint. Schema lookups are cached per API group and version.
+
 ## Next milestones
 
 Follow indirect paths, retain incomplete matches, watch changes and save investigations in the web client.

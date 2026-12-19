@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"os/signal"
@@ -68,7 +69,7 @@ var ShellCmd = &cobra.Command{
 			return
 		}
 
-		initAndRunShell(cmd, args)
+		runShell()
 	},
 }
 
@@ -369,51 +370,14 @@ type Listener interface {
 	OnChange(line []rune, pos int, key rune) (newLine []rune, newPos int, ok bool)
 }
 
-func initAndRunShell(_ *cobra.Command, _ []string) {
-	// Create the API server provider
-	p, err := apiserver.NewAPIServerProviderWithOptions(&apiserver.APIServerProviderConfig{
-		Context: core.KubeContext,
-	})
-	if err != nil {
-		fmt.Println("Error creating provider:", err)
-		os.Exit(1)
-	}
-
-	// Initialize the executor instance with the provider
-	executor = core.GetQueryExecutorInstance(p)
-	if executor == nil {
-		fmt.Println("Error initializing query executor")
-		os.Exit(1)
-	}
-
-	// Get current context
-	currentContext, _, err := getCurrentContext()
-	if err != nil {
-		fmt.Println("Error getting current context:", err)
-		os.Exit(1)
-	}
-	ctx = currentContext
-
-	// Initialize shell environment
+func runShell() {
 	if core.AllNamespaces {
 		core.Namespace = ""
 		core.AllNamespaces = false
 	}
 
-	// Load default macros
-	macroManager = NewMacroManager()
-	if err := macroManager.LoadMacrosFromString("default_macros.txt", defaultMacros); err != nil {
-		fmt.Println("Error loading default macros:", err)
-	}
-
-	// Load user macros
-	userMacrosFile := os.Getenv("HOME") + "/.cyphernetes/macros"
-	if _, err := os.Stat(userMacrosFile); err == nil {
-		if err := macroManager.LoadMacrosFromFile(userMacrosFile); err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading user macros: %v\n", err)
-		}
-	}
-
+	loadMacros()
+	os.MkdirAll(os.Getenv("HOME")+"/.cyphernetes", os.ModePerm)
 	historyFile := os.Getenv("HOME") + "/.cyphernetes/history"
 	// highlighter holds the block-comment carry-over state used to dim
 	// multi-line /* */ comments. readline calls its Paint() on every keystroke;
@@ -740,14 +704,7 @@ func formatJson(jsonString string) string {
 	return string(s)
 }
 
-func init() {
-	rootCmd.AddCommand(ShellCmd)
-
-	// Create the .cyphernetes directory if it doesn't exist
-	if _, err := os.Stat(os.Getenv("HOME") + "/.cyphernetes"); os.IsNotExist(err) {
-		os.MkdirAll(os.Getenv("HOME")+"/.cyphernetes", os.ModePerm)
-	}
-
+var loadMacros = sync.OnceFunc(func() {
 	// Load default macros from the embedded content
 	if err := macroManager.LoadMacrosFromString("default_macros.txt", defaultMacros); err != nil {
 		fmt.Fprintf(os.Stderr, "Error loading default macros: %v\n", err)
@@ -760,7 +717,10 @@ func init() {
 			fmt.Fprintf(os.Stderr, "Error loading user macros: %v\n", err)
 		}
 	}
+})
 
+func init() {
+	rootCmd.AddCommand(ShellCmd)
 	if _, exists := os.LookupEnv("NO_COLOR"); exists {
 		core.NoColor = true
 	}
@@ -798,6 +758,11 @@ func wrapInColor(input string, color int) string {
 }
 
 func listRelationshipRules() (string, error) {
+	if executor != nil {
+		if err := executor.EnsureRelationships(); err != nil {
+			return "", err
+		}
+	}
 	rules := core.Map(core.GetRelationshipRules(), func(rule core.RelationshipRule, _ int) core.RelationshipType { return rule.Relationship })
 
 	serializedRules, err := json.MarshalIndent(rules, "", "  ")
@@ -809,6 +774,11 @@ func listRelationshipRules() (string, error) {
 }
 
 func describeRelationshipRule(input string) (string, error) {
+	if executor != nil {
+		if err := executor.EnsureRelationships(); err != nil {
+			return "", err
+		}
+	}
 	rule, ok := core.Find(core.GetRelationshipRules(), func(rule core.RelationshipRule) bool { return string(rule.Relationship) == input })
 	if !ok {
 		return "", fmt.Errorf("relationship rule '%s' not found", input)
@@ -822,15 +792,6 @@ func describeRelationshipRule(input string) (string, error) {
 	return string(serializedRule), nil
 }
 
-func InitShell() {
-	if executor == nil {
-		return
-	}
-
-	if err := core.InitResourceSpecs(executor.Provider()); err != nil {
-		fmt.Printf("Error initializing resource specs: %v\n", err)
-	}
-}
 func showSplash() {
 	logDebug("Showing splash")
 	splash := `

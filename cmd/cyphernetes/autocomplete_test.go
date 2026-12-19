@@ -1,9 +1,45 @@
 package main
 
 import (
+	"net/http/httptest"
+	"net/url"
 	"reflect"
+	"strconv"
 	"testing"
+
+	"github.com/avitaltamir/cyphernetes/pkg/core"
+	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
+	"github.com/gin-gonic/gin"
 )
+
+func TestAutocompleteUsesActiveProvider(t *testing.T) {
+	p, err := manifest.Parse([]byte("apiVersion: v1\nkind: Pod\nmetadata: {name: web}\nspec: {nodeName: worker}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := executor
+	defer func() { executor = old }()
+	executor, err = core.NewQueryExecutor(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	setupAPIRoutes(router)
+	autocomplete := func(query string) string {
+		return "/api/autocomplete?query=" + url.QueryEscape(query) + "&position=" + strconv.Itoa(len(query))
+	}
+	for path, want := range map[string]string{
+		"/api/convert-resource-name?name=po":          `{"singular":"pods"}`,
+		autocomplete("MATCH (p:podt"):                 `{"suggestions":["emplates"]}`,
+		autocomplete("MATCH (p:po) RETURN p.spec.no"): `{"suggestions":["deName"]}`,
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || w.Body.String() != want {
+			t.Errorf("%s returned %d %s, expected %s", path, w.Code, w.Body, want)
+		}
+	}
+}
 
 func TestCyphernetesCompleterDo(t *testing.T) {
 	completer := &CyphernetesCompleter{}

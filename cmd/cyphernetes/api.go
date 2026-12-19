@@ -127,14 +127,11 @@ func handleConvertResourceName(c *gin.Context) {
 		return
 	}
 
-	p, err := apiserver.NewAPIServerProviderWithOptions(&apiserver.APIServerProviderConfig{
-		Context: core.KubeContext,
-	})
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not create API server provider"})
+	if executor == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Executor not initialized"})
 		return
 	}
-	gvr, err := p.FindGVR(resourceName)
+	gvr, err := executor.Provider().FindGVR(resourceName)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

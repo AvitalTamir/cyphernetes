@@ -29,6 +29,15 @@ func (p reader) FindGVR(kind string) (schema.GroupVersionResource, error) {
 	return g, err
 }
 
+func (p reader) GetOpenAPIResourceSpecsForKind(kind string) (map[string][]string, error) {
+	if scoped, ok := p.Provider.(interface {
+		GetOpenAPIResourceSpecsForKind(string) (map[string][]string, error)
+	}); ok {
+		return scoped.GetOpenAPIResourceSpecsForKind(kind)
+	}
+	return p.GetOpenAPIResourceSpecs()
+}
+
 func (p reader) GetK8sResources(kind, field, label, ns string) (any, error) {
 	if _, err := p.FindGVR(kind); err != nil {
 		return nil, err

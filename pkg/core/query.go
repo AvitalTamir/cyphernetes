@@ -52,6 +52,10 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 		return nil, nil
 	}
 
+	if err := q.EnsureRelationships(); err != nil {
+		return nil, err
+	}
+
 	// Find potential kinds for each kindless node
 	var potentialKinds []string
 	var err error

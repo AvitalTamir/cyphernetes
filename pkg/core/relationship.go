@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -24,15 +23,19 @@ var (
 )
 
 func AddRelationshipRule(rule RelationshipRule) {
+	relationshipsMutex.Lock()
+	defer relationshipsMutex.Unlock()
 	relationshipRules = append(relationshipRules, rule)
 }
 
 func GetRelationshipRules() []RelationshipRule {
+	relationshipsMutex.RLock()
+	defer relationshipsMutex.RUnlock()
 	return relationshipRules
 }
 
 func findRuleByRelationshipType(relType RelationshipType) (RelationshipRule, error) {
-	for _, rule := range relationshipRules {
+	for _, rule := range GetRelationshipRules() {
 		if rule.Relationship == relType {
 			return rule, nil
 		}
@@ -73,396 +76,123 @@ func matchRelationshipPairs(resourcesA, resourcesB []map[string]interface{}, rul
 	return pairs
 }
 
-func InitializeRelationships(resourceSpecs map[string][]string, provider provider.Provider) {
-	if CleanOutput {
-		debugLog("Running relationship initialization in query mode (suppressing output)")
-	} else {
-		debugLog("Starting relationship initialization with %d resource specs", len(resourceSpecs))
+func InitializeRelationships(specs map[string][]string, p provider.Provider) {
+	loadUserRules(p)
+	indexRelationships(specs, p, GetRelationshipRules())
+}
+
+func loadUserRules(p provider.Provider) {
+	var kinds []string
+	if source, ok := p.(interface{ GetKnownResourceKinds() []string }); ok {
+		kinds = source.GetKnownResourceKinds()
 	}
-
-	// Only show progress bar if not in clean output mode
-	if !CleanOutput {
-		fmt.Print("🧠 Initializing relationships")
+	if _, err := loadCustomRelationships(kinds); err != nil && !CleanOutput {
+		fmt.Fprintln(os.Stderr, "Error loading custom relationships:", err)
 	}
+}
 
-	relationshipCount := 0
-	totalKinds := len(resourceSpecs)
-	processed := 0
-	lastProgress := 0
-
-	// Initialize potential kinds cache
+// Only a kindless query or an explicit request for all rules needs the full
+// index. Build it off to the side so readers never see a partial rule set.
+func indexRelationships(specs map[string][]string, p provider.Provider, base []RelationshipRule) []RelationshipRule {
+	rules := inferRelationships(specs, p, base)
+	kinds := make(map[string][]string)
+	for _, rule := range rules {
+		a, err := tryResolveGVR(p, rule.KindA)
+		if err != nil {
+			continue
+		}
+		b, err := tryResolveGVR(p, rule.KindB)
+		if err != nil {
+			continue
+		}
+		left, right := qualifiedResource(a), qualifiedResource(b)
+		kinds[left] = append(kinds[left], right)
+		kinds[right] = append(kinds[right], left)
+	}
+	for kind, list := range kinds {
+		slices.Sort(list)
+		kinds[kind] = slices.Compact(list)
+	}
+	relationshipsMutex.Lock()
+	relationshipRules = rules
+	relationshipsMutex.Unlock()
 	potentialKindsMutex.Lock()
-	potentialKindsCache = make(map[string][]string)
+	potentialKindsCache = kinds
 	potentialKindsMutex.Unlock()
+	return rules
+}
 
-	// Regular expression to match fields ending with 'Name', or 'Ref'
-	nameOrKeyRefFieldRegex := regexp.MustCompile(`(\w+)(Name|KeyRef)`)
-	refFieldRegex := regexp.MustCompile(`(\w+)(Ref)`)
+func qualifiedResource(gvr schema.GroupVersionResource) string {
+	if gvr.Group == "" {
+		return "core." + gvr.Resource
+	}
+	return gvr.Resource + "." + gvr.Group
+}
 
-	// Map to collect potential kinds before sorting
-	tempPotentialKinds := make(map[string]map[string]bool)
+var referenceField = regexp.MustCompile(`(\w+?)(Name|KeyRef|Ref)$`)
 
-	// Cache for parent field GVR resolution within this function run
-	parentGVRCache := make(map[string]schema.GroupVersionResource)
-
-	// Pre-cache all GVRs for faster lookups
-	gvrCache := make(map[string]schema.GroupVersionResource)
-
-	// First, cache all the kinds we'll be resolving
-	// Add existing rule kinds to ensure we have everything
-	kindsToCache := make(map[string]bool)
-	for kindA := range resourceSpecs {
-		kindANameSingular := extractKindFromSchemaName(kindA)
-		if kindANameSingular != "" {
-			kindsToCache[strings.ToLower(kindANameSingular)] = true
+// Recognize the same name and reference fields for both scoped and full
+// discovery. Cache failed lookups too, since many schemas share field names.
+func inferRelationships(specs map[string][]string, p provider.Provider, base []RelationshipRule) []RelationshipRule {
+	rules := slices.Clone(base)
+	for i := range rules {
+		rules[i].MatchCriteria = slices.Clip(rules[i].MatchCriteria)
+	}
+	resolved := map[string]string{}
+	resolve := func(kind string) string {
+		if v, ok := resolved[kind]; ok {
+			return v
 		}
+		gvr, _ := tryResolveGVR(p, kind)
+		resolved[kind] = gvr.Resource
+		return gvr.Resource
 	}
-
-	// Add existing rule kinds
-	for _, rule := range relationshipRules {
-		kindsToCache[rule.KindA] = true
-		kindsToCache[rule.KindB] = true
-	}
-
-	// Populate the GVR cache
-	for kind := range kindsToCache {
-		gvr, err := tryResolveGVR(provider, kind)
-		if err == nil {
-			gvrCache[kind] = gvr
-		}
-	}
-
-	debugLog("Pre-cached %d kind GVR resolutions", len(gvrCache))
-
-	for kindA, fields := range resourceSpecs {
-		kindANameSingular := extractKindFromSchemaName(kindA)
-		if kindANameSingular == "" {
-			processed++
+	for schemaName, fields := range specs {
+		kind := extractKindFromSchemaName(schemaName)
+		a := resolve(kind)
+		if a == "" {
 			continue
 		}
-
-		// Get GVR for kindA, handling ambiguity
-		gvrA, err := tryResolveGVR(provider, kindANameSingular)
-		if err != nil {
-			processed++
-			continue
-		}
-
-		// Add the resolved GVR to the cache
-		gvrCache[strings.ToLower(kindANameSingular)] = gvrA
-		gvrCache[strings.ToLower(gvrA.Resource)] = gvrA
-
-		// Update progress bar
-		progress := (processed * 100) / totalKinds
-		if progress > lastProgress {
-			if !CleanOutput {
-				fmt.Printf("\033[K\r🧠 Initializing relationships [%-25s] %d%%",
-					strings.Repeat("=", progress/4),
-					progress)
+		for _, field := range fields {
+			parts := strings.Split(field, ".")
+			name := parts[len(parts)-1]
+			var related string
+			parent := name == "name" && len(parts) > 1
+			if parent {
+				related = resolve(parts[len(parts)-2])
+			} else if m := referenceField.FindStringSubmatch(name); m != nil {
+				related = m[1]
+				if m[2] != "Name" {
+					field += ".name"
+				}
+			} else {
+				continue
 			}
-			lastProgress = progress
-		}
-
-		for _, fieldPath := range fields {
-			parts := strings.Split(fieldPath, ".")
-			fieldName := parts[len(parts)-1]
-			processedThisField := false
-
-			// New logic: Check for "name" field with a GVR parent
-			if fieldName == "name" && len(parts) > 1 {
-				parentFieldName := parts[len(parts)-2]
-
-				parentGVR, foundInCache := parentGVRCache[parentFieldName]
-				if !foundInCache {
-					var resolveErr error
-					parentGVR, resolveErr = tryResolveGVR(provider, parentFieldName)
-					if resolveErr == nil {
-						parentGVRCache[parentFieldName] = parentGVR // Cache success
-						// Add to the main GVR cache
-						gvrCache[strings.ToLower(parentFieldName)] = parentGVR
-						gvrCache[strings.ToLower(parentGVR.Resource)] = parentGVR
-					} else {
-						parentGVRCache[parentFieldName] = schema.GroupVersionResource{} // Cache failure
-					}
-				}
-
-				if parentGVR != (schema.GroupVersionResource{}) {
-					relatedKindSingularFromParentGVR := parentGVR.Resource
-
-					ruleKindA := strings.ToLower(gvrA.Resource)
-					ruleKindB := strings.ToLower(relatedKindSingularFromParentGVR)
-
-					// First, check if a relationship rule already exists between these kinds
-					existingRuleIndex, found := findExistingRelationshipRule(ruleKindA, ruleKindB, gvrCache)
-
-					if found {
-						// Use the existing relationship type for consistency
-						existingRelType := relationshipRules[existingRuleIndex].Relationship
-						debugLog("Found existing relationship rule %s for %s -> %s", existingRelType, ruleKindA, ruleKindB)
-
-						// Create the new criterion
-						fieldA := "$." + fieldPath  // Path to the "name" field itself
-						fieldB := "$.metadata.name" // Standard target
-
-						criterion := MatchCriterion{
-							FieldA:         fieldA,
-							FieldB:         fieldB,
-							ComparisonType: ExactMatch,
-						}
-
-						// Check for duplicate criterion
-						alreadyExists := false
-						for _, existingCrit := range relationshipRules[existingRuleIndex].MatchCriteria {
-							if existingCrit.FieldA == criterion.FieldA &&
-								existingCrit.FieldB == criterion.FieldB &&
-								existingCrit.ComparisonType == criterion.ComparisonType {
-								alreadyExists = true
-								break
-							}
-						}
-
-						if !alreadyExists {
-							// Add new criterion to existing rule
-							debugLog("Adding criterion to existing rule %s for: %s -> %s", existingRelType, ruleKindA, ruleKindB)
-							relationshipRules[existingRuleIndex].MatchCriteria = append(
-								relationshipRules[existingRuleIndex].MatchCriteria,
-								criterion,
-							)
-						}
-					} else {
-						// Create a new relationship using standard INSPEC format
-						relType := RelationshipType(fmt.Sprintf("%s_INSPEC_%s",
-							strings.ToUpper(relatedKindSingularFromParentGVR),
-							strings.ToUpper(kindANameSingular)))
-
-						// Create potential kinds entries
-						var kindAFull string
-						if gvrA.Group != "" {
-							kindAFull = fmt.Sprintf("%s.%s", gvrA.Resource, gvrA.Group)
-						} else {
-							kindAFull = "core." + ruleKindA
-						}
-
-						var kindBFullName string
-						if parentGVR.Group != "" {
-							kindBFullName = fmt.Sprintf("%s.%s", parentGVR.Resource, parentGVR.Group)
-						} else {
-							kindBFullName = "core." + ruleKindB
-						}
-
-						if tempPotentialKinds[kindAFull] == nil {
-							tempPotentialKinds[kindAFull] = make(map[string]bool)
-						}
-						if tempPotentialKinds[kindBFullName] == nil {
-							tempPotentialKinds[kindBFullName] = make(map[string]bool)
-						}
-						tempPotentialKinds[kindAFull][kindBFullName] = true
-						tempPotentialKinds[kindBFullName][kindAFull] = true
-
-						fieldA := "$." + fieldPath  // Path to the "name" field itself
-						fieldB := "$.metadata.name" // Standard target
-
-						debugLog("Creating new relationship rule for: %s -> %s with fields: %s -> %s for relType: %s", ruleKindA, ruleKindB, fieldA, fieldB, relType)
-						criterion := MatchCriterion{
-							FieldA:         fieldA,
-							FieldB:         fieldB,
-							ComparisonType: ExactMatch,
-						}
-
-						// Create new rule
-						debugLog("Creating new relationship rule for: %s -> %s", ruleKindA, ruleKindB)
-						rule := RelationshipRule{
-							KindA:         ruleKindA,
-							KindB:         ruleKindB,
-							Relationship:  relType,
-							MatchCriteria: []MatchCriterion{criterion},
-						}
-						relationshipRules = append(relationshipRules, rule)
-						relationshipCount++
-					}
-
-					processedThisField = true // Mark as processed by parent GVR logic
-				}
+			if related == "" {
+				continue
 			}
-
-			// Original logic for fields ending with Name, KeyRef, or Ref
-			if !processedThisField {
-				relatedKindSingular := ""
-				relSpecType := ""
-
-				if nameOrKeyRefFieldRegex.MatchString(fieldName) {
-					relatedKindSingular = nameOrKeyRefFieldRegex.ReplaceAllString(fieldName, "$1")
-					relSpecType = nameOrKeyRefFieldRegex.ReplaceAllString(fieldName, "$2")
-				} else if refFieldRegex.MatchString(fieldName) {
-					relatedKindSingular = refFieldRegex.ReplaceAllString(fieldName, "$1")
-					relSpecType = refFieldRegex.ReplaceAllString(fieldName, "$2")
-				} else {
-					continue
-				}
-
-				// Get GVR for related kind, handling ambiguity
-				gvr, err := tryResolveGVR(provider, relatedKindSingular)
-				if err != nil {
-					continue
-				}
-
-				fullFieldPath := fieldPath
-				if relSpecType == "Ref" || relSpecType == "KeyRef" {
-					fullFieldPath = fieldPath + ".name"
-				}
-				debugLog("Using field path: %s", fullFieldPath)
-
-				relType := RelationshipType(fmt.Sprintf("%s_INSPEC_%s",
-					strings.ToUpper(relatedKindSingular),
-					strings.ToUpper(kindANameSingular)))
-
-				kindA := strings.ToLower(gvrA.Resource)
-				kindB := strings.ToLower(gvr.Resource)
-				kindAFull := kindA
-				kindBFull := kindB
-				if gvrA.Group != "" {
-					kindAFull = fmt.Sprintf("%s.%s", gvrA.Resource, gvrA.Group)
-				} else {
-					kindAFull = "core." + kindA
-				}
-				if gvr.Group != "" {
-					kindBFull = fmt.Sprintf("%s.%s", gvr.Resource, gvr.Group)
-				} else {
-					kindBFull = "core." + kindB
-				}
-
-				// Update potential kinds cache for both directions
-				if tempPotentialKinds[kindAFull] == nil {
-					tempPotentialKinds[kindAFull] = make(map[string]bool)
-				}
-				if tempPotentialKinds[kindBFull] == nil {
-					tempPotentialKinds[kindBFull] = make(map[string]bool)
-				}
-				tempPotentialKinds[kindAFull][kindBFull] = true
-				tempPotentialKinds[kindBFull][kindAFull] = true
-
-				// Keep the array notation in the JsonPath
-				fieldA := "$." + fullFieldPath
-				fieldB := "$.metadata.name"
-
-				debugLog("Creating relationship rule: %s -> %s with fields: %s -> %s", kindA, kindB, fieldA, fieldB)
-				criterion := MatchCriterion{
-					FieldA:         fieldA,
-					FieldB:         fieldB,
-					ComparisonType: ExactMatch,
-				}
-
-				// Check for existing rule and add/create as before
-				existingRuleIndex := -1
-				for i, r := range relationshipRules {
-					if r.KindA == kindA && r.KindB == kindB && r.Relationship == relType {
-						existingRuleIndex = i
-						break
-					}
-				}
-
-				if existingRuleIndex >= 0 {
-					debugLog("Adding criterion to existing rule for: %s -> %s", kindA, kindB)
-					relationshipRules[existingRuleIndex].MatchCriteria = append(
-						relationshipRules[existingRuleIndex].MatchCriteria,
-						criterion,
-					)
-				} else {
-					debugLog("Creating new relationship rule for: %s -> %s", kindA, kindB)
-					// Create new rule
-					rule := RelationshipRule{
-						KindA:         kindA,
-						KindB:         kindB,
-						Relationship:  relType,
-						MatchCriteria: []MatchCriterion{criterion},
-					}
-					relationshipRules = append(relationshipRules, rule)
-					relationshipCount++
-				}
+			b := resolve(related)
+			if b == "" {
+				continue
 			}
-		}
-
-		processed++
-	}
-
-	// Convert temporary map to sorted slices and update cache
-	potentialKindsMutex.Lock()
-	for kind, potentialMap := range tempPotentialKinds {
-		var sortedKinds []string
-		for potentialKind := range potentialMap {
-			sortedKinds = append(sortedKinds, potentialKind)
-		}
-		sort.Strings(sortedKinds)
-		potentialKindsCache[kind] = sortedKinds
-	}
-
-	// Add hardcoded relationship rules to cache
-	for _, rule := range relationshipRules {
-		kindA := strings.ToLower(rule.KindA)
-		kindB := strings.ToLower(rule.KindB)
-
-		// resolve gvr for kindA and kindB
-		gvrA, err := tryResolveGVR(provider, kindA)
-		if err != nil {
-			continue
-		}
-		gvrB, err := tryResolveGVR(provider, kindB)
-		if err != nil {
-			continue
-		}
-
-		var kindAFull, kindBFull string
-		if gvrA.Group != "" {
-			kindAFull = fmt.Sprintf("%s.%s", gvrA.Resource, gvrA.Group)
-		} else {
-			kindAFull = "core." + kindA
-		}
-		if gvrB.Group != "" {
-			kindBFull = fmt.Sprintf("%s.%s", gvrB.Resource, gvrB.Group)
-		} else {
-			kindBFull = "core." + kindB
-		}
-
-		if potentialKindsCache[kindAFull] == nil {
-			potentialKindsCache[kindAFull] = []string{}
-		}
-		if potentialKindsCache[kindBFull] == nil {
-			potentialKindsCache[kindBFull] = []string{}
-		}
-
-		// Add B to A's potential kinds if not already present
-		if !contains(potentialKindsCache[kindAFull], kindBFull) {
-			potentialKindsCache[kindAFull] = append(potentialKindsCache[kindAFull], kindBFull)
-			sort.Strings(potentialKindsCache[kindAFull])
-		}
-
-		// Add A to B's potential kinds if not already present
-		if !contains(potentialKindsCache[kindBFull], kindAFull) {
-			potentialKindsCache[kindBFull] = append(potentialKindsCache[kindBFull], kindAFull)
-			sort.Strings(potentialKindsCache[kindBFull])
+			typ := RelationshipType(strings.ToUpper(related + "_INSPEC_" + kind))
+			idx := slices.IndexFunc(rules, func(r RelationshipRule) bool {
+				return r.KindA == a && r.KindB == b && (parent || r.Relationship == typ)
+			})
+			if idx < 0 {
+				idx = len(rules)
+				rules = append(rules, RelationshipRule{KindA: a, KindB: b, Relationship: typ})
+			}
+			criterion := MatchCriterion{FieldA: "$." + field, FieldB: "$.metadata.name", ComparisonType: ExactMatch}
+			if parent && slices.ContainsFunc(rules[idx].MatchCriteria, func(c MatchCriterion) bool {
+				return c.FieldA == criterion.FieldA && c.FieldB == criterion.FieldB && c.ComparisonType == criterion.ComparisonType
+			}) {
+				continue
+			}
+			rules[idx].MatchCriteria = append(rules[idx].MatchCriteria, criterion)
 		}
 	}
-	potentialKindsMutex.Unlock()
-
-	var knownResourceKinds []string
-	if source, ok := provider.(interface{ GetKnownResourceKinds() []string }); ok {
-		knownResourceKinds = source.GetKnownResourceKinds()
-	}
-	customRelationshipsCount, err := loadCustomRelationships(knownResourceKinds)
-	if err != nil && !CleanOutput {
-		fmt.Println("\nError loading custom relationships:", err)
-	}
-
-	suffix := ""
-	if customRelationshipsCount > 0 {
-		suffix = fmt.Sprintf(" and %d custom", customRelationshipsCount)
-	}
-
-	debugLog("Relationship initialization complete. Found %d internal relationships and %d custom relationships", relationshipCount, customRelationshipsCount)
-
-	if !CleanOutput {
-		fmt.Printf("\033[K\r ✔️ Initializing relationships (%d internal%s processed)\n", relationshipCount, suffix)
-	}
+	return rules
 }
 
 // Helper function to try resolving GVR with core prefix if ambiguous
@@ -557,7 +287,7 @@ func loadCustomRelationships(knownResourceKinds []string) (int, error) {
 					Relationship:  RelationshipType(fmt.Sprintf("%s_%s", rule.Relationship, strings.ToUpper(gvrName))),
 				}
 				counter++
-				relationshipRules = append(relationshipRules, regexRule)
+				AddRelationshipRule(regexRule)
 			}
 			continue
 		}
@@ -577,8 +307,12 @@ func GetRelationships() map[string][]string {
 }
 
 func findRelationshipRulesBetweenKinds(kindA, kindB string) []RelationshipRule {
+	return matchingRulesFor(GetRelationshipRules(), kindA, kindB)
+}
+
+func matchingRulesFor(rules []RelationshipRule, kindA, kindB string) []RelationshipRule {
 	var matchingRules []RelationshipRule
-	for _, rule := range relationshipRules {
+	for _, rule := range rules {
 		// Check direct match (order matters)
 		if strings.EqualFold(rule.KindA, kindA) && strings.EqualFold(rule.KindB, kindB) {
 			matchingRules = append(matchingRules, rule)
@@ -637,6 +371,7 @@ func consolidateMatchingRules(rules []RelationshipRule, provider provider.Provid
 
 	// Start with the first rule (highest priority one)
 	consolidated := rules[0]
+	consolidated.MatchCriteria = slices.Clip(consolidated.MatchCriteria)
 
 	// For each additional rule, check if it relates to the same resources
 	for i := 1; i < len(rules); i++ {
@@ -667,7 +402,10 @@ func (q *QueryExecutor) relationshipRule(left, right string) (RelationshipRule, 
 	if left == "namespaces" || right == "namespaces" {
 		return findRuleByRelationshipType(NamespaceHasResource)
 	}
-	rules := findRelationshipRulesBetweenKinds(left, right)
+	rules, err := q.rulesForPair(left, right)
+	if err != nil {
+		return RelationshipRule{}, err
+	}
 	if len(rules) == 0 {
 		return RelationshipRule{}, fmt.Errorf("relationship type not found between %s and %s", left, right)
 	}
@@ -707,7 +445,7 @@ func findExistingRelationshipRule(kindA, kindB string, gvrCache map[string]schem
 		return -1, false
 	}
 
-	for i, rule := range relationshipRules {
+	for i, rule := range GetRelationshipRules() {
 		// Skip special rules like NAMESPACE_HAS_RESOURCE
 		if rule.Relationship == NamespaceHasResource {
 			continue

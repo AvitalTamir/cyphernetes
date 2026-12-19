@@ -37,7 +37,8 @@ type QueryResult struct {
 }
 
 type QueryExecutor struct {
-	provider provider.Provider
+	provider  provider.Provider
+	discovery *discovery
 }
 
 var (
@@ -281,7 +282,7 @@ func GetQueryExecutorInstance(p provider.Provider) *QueryExecutor {
 	return executor
 }
 
-// InitQueryExecutor initializes the shared executor, including schema discovery and relationships.
+// InitQueryExecutor initializes the shared executor. Schema discovery is lazy.
 func InitQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 	once.Do(func() {
 		executorInstance, executorInitErr = NewQueryExecutor(p)
@@ -292,10 +293,8 @@ func InitQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 		if executorInitErr = InitGVRCache(p); executorInitErr != nil {
 			return
 		}
-		if executorInitErr = InitResourceSpecs(p); executorInitErr != nil {
-			return
-		}
-		InitializeRelationships(ResourceSpecs, p)
+		loadUserRules(p)
+		executorInstance.discovery = &discovery{base: GetRelationshipRules()}
 	})
 	return executorInstance, executorInitErr
 }
@@ -339,6 +338,9 @@ func GetContextQueryExecutor(context string) (*QueryExecutor, error) {
 
 	if contextExecutors == nil {
 		contextExecutors = make(map[string]*QueryExecutor)
+	}
+	if d := executorInstance.discovery; d != nil {
+		executor.discovery = &discovery{base: d.base}
 	}
 	contextExecutors[context] = executor
 	return executor, nil

@@ -174,7 +174,10 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
 				}
 
-				for _, resourceRelationship := range relationshipRules {
+				if err := q.EnsureRelationships(); err != nil {
+					return *results, err
+				}
+				for _, resourceRelationship := range GetRelationshipRules() {
 					if (strings.EqualFold(targetGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindB)) ||
 						(strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(targetGVR.Resource, resourceRelationship.KindB)) {
 						relType = resourceRelationship.Relationship

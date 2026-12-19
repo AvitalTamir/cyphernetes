@@ -42,6 +42,10 @@ A Service without a selector can appear here by design. Both queries only read r
 
 See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
 
+## Startup and discovery
+
+The shell, web client and query command start without downloading the cluster's OpenAPI schemas. Built-in paths such as Service → Pod work with resource discovery alone. Field completion and inferred relationships load the API groups they need and reuse them in memory. See [how discovery works and how to benchmark startup](docs/docs/cli.md#startup-and-discovery).
+
 ## Try it without a cluster
 
 Open the [playground](https://cyphernet.es/playground) or use the sample shop from this repository.
