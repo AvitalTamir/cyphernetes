@@ -20,9 +20,10 @@ type Node struct {
 }
 
 type Edge struct {
-	From string
-	To   string
-	Type string
+	From     string
+	To       string
+	Type     string
+	Evidence string `json:",omitempty" yaml:",omitempty"`
 }
 
 type Graph struct {
@@ -75,8 +76,14 @@ func NewQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 type ExecuteOption func(*executeOptions)
 
 type executeOptions struct {
-	dryRun bool
-	paths  *[]string
+	dryRun   bool
+	paths    *[]string
+	evidence bool
+}
+
+// WithEvidence includes the criterion that matched each returned edge.
+func WithEvidence() ExecuteOption {
+	return func(o *executeOptions) { o.evidence = true }
 }
 
 // WithPaths appends the selected resource paths, including nodes omitted

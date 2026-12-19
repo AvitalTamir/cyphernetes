@@ -59,6 +59,10 @@ cyphernetes check after --base before
 
 The last command fails because the Ingress gained a path to the preview Deployment and lost its path to the stable one. Save your own queries under `.cyphernetes/` and run `cyphernetes check ./manifests` on rendered YAML. See [checks and GitHub Actions](docs/docs/checks.md).
 
+## Investigate with an MCP client
+
+Start a read-only server over stdio with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The client can inspect schemas, validate queries and explain which fields connect two resources. Add `--base ./before` in file mode to compare graphs. See [MCP setup, limits and a measured kubectl comparison](docs/docs/mcp.md).
+
 ## How?
 
 Cyphernetes is a [Cypher](https://neo4j.com/developer/cypher/)-inspired query language for Kubernetes.

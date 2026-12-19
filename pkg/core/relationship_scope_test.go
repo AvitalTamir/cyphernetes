@@ -16,9 +16,9 @@ func TestRelationshipPairsKeepScopeAndEvidence(t *testing.T) {
 	c := testPod("web-a", "dev", "web", 1)
 	pairs := matchRelationshipPairs([]map[string]interface{}{a, b, c}, []map[string]interface{}{prod, dev}, rule, Left)
 	want := []relationshipPair{
-		{Left: prod, Right: a, Criterion: rule.MatchCriteria[0]},
-		{Left: prod, Right: b, Criterion: rule.MatchCriteria[0]},
-		{Left: dev, Right: c, Criterion: rule.MatchCriteria[0]},
+		{Left: prod, Right: a, Criterion: rule.MatchCriteria[0], Reversed: true},
+		{Left: prod, Right: b, Criterion: rule.MatchCriteria[0], Reversed: true},
+		{Left: dev, Right: c, Criterion: rule.MatchCriteria[0], Reversed: true},
 	}
 	if !reflect.DeepEqual(pairs, want) {
 		t.Fatalf("unexpected Service/Pod pairs: %#v", pairs)

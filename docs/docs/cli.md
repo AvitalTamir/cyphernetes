@@ -45,6 +45,10 @@ sidebar_position: 4
 
 Use `cyphernetes diff BEFORE AFTER [--json]` for resource and relationship changes. Run `cyphernetes check PATH [--rules DIR] [--base BEFORE]` to fail a build on unexpected paths. See [checks and GitHub Actions](./checks.md).
 
+## Connect an MCP client
+
+`cyphernetes mcp` serves read-only tools over stdio. Use `-f PATH` for local files or select a live namespace with `-n`. See [MCP setup and limits](./mcp.md).
+
 ## Running one query
 
 ```bash

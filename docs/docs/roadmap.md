@@ -18,9 +18,12 @@ The [playground](/playground) runs the same Go query engine on sample manifests.
 
 [Compare two sets of manifests and run saved checks](./checks.md) locally or in GitHub Actions. The example catches both a new route to a preview workload and a missing route to the stable workload.
 
-## Next milestones
+## Assistant tools
 
-1. Expose read-only tools over MCP and compare agent investigations with kubectl.
-2. Trace live paths, explain matches, watch changes and save investigations.
+The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, validation, relationship evidence and graph comparisons. The guide records a small agent trial against kubectl.
+
+## Next milestone
+
+Trace live paths, explain matches, watch changes and save investigations.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

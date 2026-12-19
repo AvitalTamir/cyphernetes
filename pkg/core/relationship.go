@@ -43,6 +43,7 @@ func findRuleByRelationshipType(relType RelationshipType) (RelationshipRule, err
 type relationshipPair struct {
 	Left, Right map[string]interface{}
 	Criterion   MatchCriterion
+	Reversed    bool
 }
 
 // Keep the original endpoints together. A resource can participate in many matches.
@@ -62,6 +63,7 @@ func matchRelationshipPairs(resourcesA, resourcesB []map[string]interface{}, rul
 				pair := relationshipPair{Left: source.object, Right: target.object, Criterion: criterion}
 				if direction == Left {
 					pair.Left, pair.Right = pair.Right, pair.Left
+					pair.Reversed = true
 				}
 				pairs = append(pairs, pair)
 				break
@@ -661,6 +663,17 @@ func consolidateMatchingRules(rules []RelationshipRule, provider provider.Provid
 	return consolidated
 }
 
+func (q *QueryExecutor) relationshipRule(left, right string) (RelationshipRule, error) {
+	if left == "namespaces" || right == "namespaces" {
+		return findRuleByRelationshipType(NamespaceHasResource)
+	}
+	rules := findRelationshipRulesBetweenKinds(left, right)
+	if len(rules) == 0 {
+		return RelationshipRule{}, fmt.Errorf("relationship type not found between %s and %s", left, right)
+	}
+	return consolidateMatchingRules(rules, q.provider), nil
+}
+
 func (q *QueryExecutor) matchRelationship(rel *Relationship, state *executionState) ([]relationshipPair, RelationshipType, error) {
 	left, right := rel.LeftNode.ResourceProperties, rel.RightNode.ResourceProperties
 	a, err := q.findGVR(left.Kind)
@@ -671,18 +684,9 @@ func (q *QueryExecutor) matchRelationship(rel *Relationship, state *executionSta
 	if err != nil {
 		return nil, "", err
 	}
-	var rule RelationshipRule
-	if a.Resource == "namespaces" || b.Resource == "namespaces" {
-		rule, err = findRuleByRelationshipType(NamespaceHasResource)
-		if err != nil {
-			return nil, "", err
-		}
-	} else {
-		rules := findRelationshipRulesBetweenKinds(a.Resource, b.Resource)
-		if len(rules) == 0 {
-			return nil, "", fmt.Errorf("relationship type not found between %s and %s", a.Resource, b.Resource)
-		}
-		rule = consolidateMatchingRules(rules, q.provider)
+	rule, err := q.relationshipRule(a.Resource, b.Resource)
+	if err != nil {
+		return nil, "", err
 	}
 
 	l, _ := state.getResources(left.Name)

@@ -110,9 +110,13 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 				if l == r && ln != rn {
 					continue
 				}
+				edge := Edge{From: rn.Key(), To: ln.Key(), Type: string(typ)}
+				if state.evidence {
+					edge.Evidence = pair.evidence()
+				}
 				link := matchRow{
 					nodes: map[string]*binding{l: objects[ln], r: objects[rn]},
-					edges: []Edge{{From: rn.Key(), To: ln.Key(), Type: string(typ)}},
+					edges: []Edge{edge},
 				}
 				key := link.nodes[anchor]
 				byAnchor[key] = append(byAnchor[key], link)

@@ -32,53 +32,53 @@ func (q *QueryExecutor) providerKind(kind string) (string, error) {
 	return gvr.Resource + "." + gvr.Group, nil
 }
 
+// Selectors are the filters passed directly to the provider.
+type Selectors struct {
+	Namespace     string `json:"namespace,omitempty"`
+	FieldSelector string `json:"fieldSelector,omitempty"`
+	LabelSelector string `json:"labelSelector,omitempty"`
+}
+
+func nodeSelectors(properties *Properties, namespace string) (Selectors, error) {
+	s := Selectors{Namespace: namespace}
+	if properties == nil {
+		return s, nil
+	}
+	var fields, labels []string
+	hasNamespace := false
+	for _, prop := range properties.PropertyList {
+		value, ok := prop.Value.(string)
+		if !ok {
+			return Selectors{}, fmt.Errorf("selector %q must be a string", prop.Key)
+		}
+		switch prop.Key {
+		case "namespace", "metadata.namespace":
+			if hasNamespace || strings.TrimSpace(value) == "" {
+				return Selectors{}, fmt.Errorf("namespace must be specified once with a non-empty value")
+			}
+			s.Namespace, hasNamespace = value, true
+		case "name", "metadata.name", `"name"`, `"metadata.name"`:
+			fields = append(fields, "metadata.name="+value)
+		default:
+			labels = append(labels, prop.Key+"="+value)
+		}
+	}
+	if len(fields) != 0 && len(labels) != 0 {
+		return Selectors{}, fmt.Errorf("the 'name' selector can be used by itself or combined with 'namespace', but not with other label selectors")
+	}
+	s.FieldSelector = strings.Join(fields, ",")
+	s.LabelSelector = strings.Join(labels, ",")
+	return s, nil
+}
+
 func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, state *executionState) (err error) {
-	namespace := state.namespace
-
-	// Create a copy of ResourceProperties
-	resourcePropertiesCopy := &ResourceProperties{}
-	if n.ResourceProperties.Properties != nil {
-		resourcePropertiesCopy.Properties = &Properties{
-			PropertyList: make([]*Property, len(n.ResourceProperties.Properties.PropertyList)),
-		}
-		copy(resourcePropertiesCopy.Properties.PropertyList, n.ResourceProperties.Properties.PropertyList)
-	}
-
-	if resourcePropertiesCopy.Properties != nil && len(resourcePropertiesCopy.Properties.PropertyList) > 0 {
-		for i, prop := range resourcePropertiesCopy.Properties.PropertyList {
-			if prop.Key == "namespace" || prop.Key == "metadata.namespace" {
-				namespace = prop.Value.(string)
-				// Remove the namespace slice from the properties
-				resourcePropertiesCopy.Properties.PropertyList = append(resourcePropertiesCopy.Properties.PropertyList[:i], resourcePropertiesCopy.Properties.PropertyList[i+1:]...)
-			}
-		}
-	}
-
-	var fieldSelector string
-	var labelSelector string
-	var hasNameSelector bool
-	var hasLabelSelector bool
-
-	if resourcePropertiesCopy.Properties != nil {
-		for _, prop := range resourcePropertiesCopy.Properties.PropertyList {
-			if prop.Key == "name" || prop.Key == "metadata.name" || prop.Key == `"name"` || prop.Key == `"metadata.name"` {
-				fieldSelector += fmt.Sprintf("metadata.name=%s,", prop.Value)
-				hasNameSelector = true
-			} else {
-				hasLabelSelector = true
-				labelSelector += fmt.Sprintf("%s=%s,", prop.Key, prop.Value)
-			}
-		}
-		fieldSelector = strings.TrimSuffix(fieldSelector, ",")
-		labelSelector = strings.TrimSuffix(labelSelector, ",")
-	}
-	if hasNameSelector && hasLabelSelector {
-		// both name and label selectors are specified, error out
-		return fmt.Errorf("the 'name' selector can be used by itself or combined with 'namespace', but not with other label selectors")
+	selectors, err := nodeSelectors(n.ResourceProperties.Properties, state.namespace)
+	if err != nil {
+		return err
 	}
 
 	// Check if the resource has already been fetched for this exact query shape.
-	cacheKey, err := q.resourceFetchKey(n, namespace, fieldSelector, labelSelector, extraFilters)
+	cacheKey, err := q.resourceFetchKey(n, selectors.Namespace, selectors.FieldSelector, selectors.LabelSelector, extraFilters)
 	if err != nil {
 		return fmt.Errorf("error finding API resource >> %w", err)
 	}
@@ -89,7 +89,7 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 		if err != nil {
 			return fmt.Errorf("error resolving resource kind: %v", err)
 		}
-		resources, err := q.provider.GetK8sResources(providerKind, fieldSelector, labelSelector, namespace)
+		resources, err := q.provider.GetK8sResources(providerKind, selectors.FieldSelector, selectors.LabelSelector, selectors.Namespace)
 		if err != nil {
 			return fmt.Errorf("error getting resources: %v", err)
 		}

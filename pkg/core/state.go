@@ -14,6 +14,7 @@ type executionState struct {
 	matchNodes  []*NodePattern
 	namespace   string
 	dryRun      bool
+	evidence    bool
 	rows        []matchRow
 }
 

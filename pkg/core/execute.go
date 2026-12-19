@@ -14,6 +14,7 @@ func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, op
 	state := newExecutionState()
 	options := resolveExecuteOptions(opts)
 	state.dryRun = options.dryRun
+	state.evidence = options.evidence
 	result, err := q.executeSingleQuery(ast, namespace, state)
 	if err == nil && options.paths != nil {
 		for _, row := range state.rows {
