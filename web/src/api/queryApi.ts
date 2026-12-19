@@ -1,7 +1,6 @@
 export interface QueryResponse {
   result: string;
   graph: string;
-  watch?: boolean;
   error?: string;
 }
 

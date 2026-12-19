@@ -42,6 +42,28 @@ func testSession(t *testing.T, after provider.Provider, before *manifest.Provide
 	return session
 }
 
+func TestQueryGuide(t *testing.T) {
+	p, err := manifest.Load("../../examples/checks/after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := testSession(t, p, nil)
+	if !strings.Contains(session.InitializeResult().Instructions, guideURI) {
+		t.Fatal("missing guide in server instructions")
+	}
+	list, err := session.ListResources(t.Context(), nil)
+	if err != nil || len(list.Resources) != 1 || list.Resources[0].URI != guideURI {
+		t.Fatalf("resources: %v, %v", list, err)
+	}
+	guide, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: guideURI})
+	if err != nil || len(guide.Contents) != 1 {
+		t.Fatalf("guide: %v, %v", guide, err)
+	}
+	if c := guide.Contents[0]; c.MIMEType != "text/markdown" || !strings.Contains(c.Text, "query_batch") {
+		t.Errorf("unexpected guide content: %v", c)
+	}
+}
+
 func TestTools(t *testing.T) {
 	after, err := manifest.Load("../../examples/checks/after")
 	if err != nil {

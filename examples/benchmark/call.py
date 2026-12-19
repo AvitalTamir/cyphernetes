@@ -1,4 +1,4 @@
-"""Measure a single read using the shop fixture. See docs/docs/mcp.md."""
+"""Measure reads against the shop fixture. For neighbors.jsonl run kube.py DIR/config 1000 86, then call.py DIR replay 1000."""
 
 import json
 import os

@@ -60,7 +60,6 @@ html[data-theme="dark"] {
 .navbar__inner { max-width: 1260px; width: 89vw; margin: auto; }
 .navbar__brand { font-size: 1.3rem; letter-spacing: -.045em; margin-right: 1.8rem; }
 .navbar__item { font-size: .98rem; font-weight: 500; }
-.navbar__logo { height: 2rem; display: flex; align-items: center; margin-right: .43rem; }
 .navbar__title { font-weight: 650; color: var(--ifm-heading-color); }
 .footer--dark {
   --ifm-footer-background-color: #102540;

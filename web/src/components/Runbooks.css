@@ -38,7 +38,7 @@
 
 .runbooks-icon:hover { background: var(--surface); color: var(--ink); }
 .runbooks-delete:hover { color: var(--danger); }
-.runbooks-entry { padding: 0 16px 14px; }
+.runbooks-entry { padding: 6px 16px 14px; }
 .runbooks-entry input {
   min-width: 0;
   flex: 1;
@@ -118,4 +118,4 @@
 .runbooks-panel footer button:hover,
 .runbooks-panel footer a:hover { color: var(--accent); background: var(--tint); }
 .runbooks-panel footer p { width: 100%; padding: 0; font-size: 12px; }
-.runbooks-panel footer code { font-family: var(--mono); color: var(--ink); }
+.runbooks-panel footer strong { font-weight: 600; }

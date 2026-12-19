@@ -55,12 +55,13 @@ func TestReadOnlyModes(t *testing.T) {
 	}{
 		{[]string{"-f", "../../docs/static/playground/shop.yaml", "/* plan */ explain\n" + query}, ""},
 		{[]string{"EXPLAIN MATCH (p:Pod) DELETE p"}, "read-only"},
-		{[]string{"WATCH MATCH (p:Pod) DELETE p"}, "read-only"},
-		{[]string{"watch IN prod " + query}, "IN cannot"},
-		{[]string{"WATCH " + query, "-f", "-"}, "stdin"},
-		{[]string{"WATCH " + query, "--format", "yaml"}, "json"},
-		{[]string{"WATCH " + query, "--interval", "0s"}, "positive"},
-		{[]string{query, "--interval", "1s"}, "requires WATCH"},
+		{[]string{"--watch", "EXPLAIN " + query}, "EXPLAIN"},
+		{[]string{"--watch", "MATCH (p:Pod) DELETE p"}, "read-only"},
+		{[]string{"--watch", "IN prod " + query}, "IN cannot"},
+		{[]string{"--watch", query, "-f", "-"}, "stdin"},
+		{[]string{"--watch", query, "--format", "yaml"}, "json"},
+		{[]string{"--watch", query, "--interval", "0s"}, "positive"},
+		{[]string{query, "--interval", "1s"}, "requires --watch"},
 	} {
 		cmd := &cobra.Command{Use: "query", Args: cobra.ExactArgs(1)}
 		Configure(cmd, nil)

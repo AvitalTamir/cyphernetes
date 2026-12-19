@@ -6,7 +6,7 @@ slug: /web-client
 
 # Use the web client
 
-Run queries in your browser, follow connections on a map and save an investigation to run again. The client ships with the [CLI](../installation.md). To try a query without installing anything, use the [playground](/playground).
+Run queries in your browser, follow connections on a map and [save queries](./runbooks.md) to run again. The client ships with the [CLI](../installation.md). To try a query without installing anything, use the [playground](/playground).
 
 ## Run your first query
 
@@ -36,7 +36,7 @@ The server listens on `127.0.0.1`. It tries port 8080 and the next nine ports if
 
 ### Namespace and permissions
 
-Click the namespace beside the context, then type to filter the list. Choose a namespace or **All namespaces**. This sets the default and stops any watch. The previous results stay on screen until you run again.
+Click the namespace beside the context, then type to filter the list. Choose a namespace or **All namespaces**. This sets the default and stops automatic refresh. The previous results stay on screen until you run again.
 
 An explicit `namespace` in a query overrides the picker. Generated trace and expansion queries can contain one. Check the text before running it, or click **Trace ingress/shop** to rebuild the trace for the selected namespace.
 
@@ -46,22 +46,22 @@ Live sessions default to `default`. Use `-n` for one namespace or `-A` for all. 
 
 **Live sessions can change resources.** Start with `--dry-run` to preview writes. Check for **Dry run on** before you run a write. Click that button to turn it off or back on. Use one tab for writes. Tabs on the same server share the namespace and dry-run settings. Changes in another tab can leave this header out of date.
 
-<img src="/img/web/dry-run.png" width="461" alt="The replay test context in namespace shop with Dry run on" loading="lazy" />
+<img src="/img/web/dry-run.png" width="461" alt="The local Colima context in namespace shop with Dry run on" loading="lazy" />
 
-File sessions, traces and [runbook replay](./runbooks.md) reject writes and `IN` context switches. You can still edit the query in **Read only** mode.
+File sessions, traces and queries opened from [Saved queries](./runbooks.md) reject writes and `IN` context switches. You can still edit the query in **Read only** mode.
 
 ## Write and run queries
 
-The editor highlights [Cyphernetes syntax](../language.md) and suggests keywords, resource kinds and fields. Try typing `MATCH (p:Pod)` followed by `RETURN p.status.` on the next line.
+Type `MATCH (p:Pod) RETURN p.` to see Pod fields. The editor previews the selected completion at the cursor. Live clusters supply fields from OpenAPI. Offline sessions suggest fields found in the loaded objects.
 
-<img src="/img/web/suggestions.png" width="540" alt="Field completion offers conditions and phase for p.status." loading="lazy" />
+<img src="/img/web/suggestions.png" width="465" alt="The editor previews metadata after p. and lists apiVersion, kind, metadata, spec and status." loading="lazy" />
 
-- Use **↑** and **↓** to highlight a suggestion. Click it or press **Enter** to insert it. **Tab** accepts the highlighted suggestion or the first one.
+- Press **Tab** to accept the preview or **Esc** to dismiss it. Click an option or use **↑** and **↓** followed by **Enter**. Choosing `spec` continues with its fields, including `containers[*]`.
 - Select part of the text and press **Shift+Enter** to run just that selection. With no selection, **Run query** runs the entire editor.
-- Separate statements with `;`. The client runs them in order and combines the graphs and results. Give each statement distinct variable names to keep the output separate.
+- Separate [statements](../language.md) with `;`. The client runs them in order and combines the graphs and results. Give each statement distinct variable names to keep the output separate.
 - Check the status above the editor for the query count and elapsed time. On error, execution stops and **Results** shows the error. Earlier writes are not rolled back.
 
-### Explain or watch a query
+### Explain a query
 
 Prefix a read with `EXPLAIN` to see the plan, including the join rules, without listing objects.
 
@@ -69,17 +69,21 @@ Prefix a read with `EXPLAIN` to see the plan, including the join rules, without 
 EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
 ```
 
-Use `WATCH` to follow a live change. Run a single statement, selecting it first if the editor contains others.
+### Refresh a live query
+
+On a live cluster, enter a read-only query. If the editor contains several statements, select just one.
 
 ```graphql
-WATCH MATCH (s:Service {name: "checkout"})
-OPTIONAL MATCH (s)->(p:Pod)
-RETURN s.metadata.name, p.metadata.name, p.status.conditions
+MATCH (p:Pod) RETURN p.metadata.name, p.status.phase
 ```
 
-<img src="/img/web/watch.png" width="784" alt="A running WATCH query with Watching every 2s and the Stop watching button" loading="lazy" />
+**Run query** runs once. To keep the map and results up to date, open the **2s** menu beside it. Choose **2 seconds**, **5 seconds**, **10 seconds**, **30 seconds** or **1 minute**. The query runs immediately, then waits that long after each response.
 
-The client waits two seconds after each response, then refreshes the results. An inspected resource stays selected while it still matches. Click **Stop watching** to keep the last result. Editing or loading a query, expanding a resource, changing namespace or hitting an error also stops polling. A file session always queries the copy loaded at startup.
+<img src="/img/web/auto-refresh.png" width="784" alt="The auto-refresh menu beside Run query offers five intervals from 2 seconds to 1 minute" loading="lazy" />
+
+Choose a different interval to change the delay. Click **Stop** to keep the last result. Editing or loading a query, expanding a resource, changing namespaces or hitting an error also stops polling.
+
+Polling can miss changes between reads. File sessions (`-f`) load data once.
 
 ## Change the theme
 
