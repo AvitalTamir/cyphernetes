@@ -120,7 +120,7 @@ func (t *trace) ingress(name string) {
 			return
 		}
 		s := t.node("Service", b.Service.Name)
-		evidence := path + " routes to " + s.Name
+		evidence := path + " references Service " + s.Name
 		t.note(n, "ok", evidence)
 		t.link(n, s, core.Route, evidence)
 		if !seen[s.Name] {
@@ -174,6 +174,10 @@ func (t *trace) service(n core.Node) {
 			t.readiness(p, pod.Status.Conditions)
 		}
 	}
+	t.endpoints(n)
+}
+
+func (t *trace) endpoints(n core.Node) {
 	selector := discovery.LabelServiceName + "=" + n.Name
 	slices, ok := read[discovery.EndpointSlice](t, n, "EndpointSlice", "", selector)
 	if ok && len(slices) == 0 {
@@ -230,7 +234,7 @@ func (t *trace) selectedPod(ref v1.ObjectReference) bool {
 func (t *trace) events(root core.Node) {
 	events, _ := read[v1.Event](t, root, "core.events", "type=Warning,involvedObject.kind=Pod", "")
 	for _, event := range events {
-		if !t.selectedPod(event.InvolvedObject) {
+		if event.Type != v1.EventTypeWarning || !t.selectedPod(event.InvolvedObject) {
 			continue
 		}
 		pod := t.node("Pod", event.InvolvedObject.Name)
