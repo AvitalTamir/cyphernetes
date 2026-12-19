@@ -178,7 +178,7 @@ func TestPreferredResourceScope(t *testing.T) {
 	if gvr, err := p.FindGVR("core.events"); err != nil || gvr.Group != "" || gvr.Resource != "events" {
 		t.Fatalf("expected core events, got %v: %v", gvr, err)
 	}
-	for kind, want := range map[string]bool{"Pod": true, "Node": false, "Deployment": true} {
+	for kind, want := range map[string]bool{"Pod": true, "Node": false, "Deployment": true, "Deployment.apps": true} {
 		gvr, err := p.FindGVR(kind)
 		if err != nil {
 			t.Fatal(err)

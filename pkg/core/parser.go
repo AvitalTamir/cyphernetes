@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1305,6 +1306,12 @@ func ValidateAnonymousNode(node *NodePattern, relationships []*Relationship) err
 	return fmt.Errorf("standalone anonymous node '()' is not allowed")
 }
 
+func sortedSelectors(props *Properties) []*Property {
+	return slices.SortedStableFunc(slices.Values(props.PropertyList), func(a, b *Property) int {
+		return strings.Compare(a.Key, b.Key)
+	})
+}
+
 // MATCH fetches each variable once. Share its kind and selectors across
 // occurrences so a later constraint cannot be lost, even before SET or DELETE.
 func (p *Parser) trackMatchVariables(nodes []*NodePattern) error {
@@ -1321,15 +1328,24 @@ func (p *Parser) trackMatchVariables(nodes []*NodePattern) error {
 		bound := first.ResourceProperties
 		if bound.Kind == "" {
 			bound.Kind = props.Kind
-		} else if props.Kind != "" && !strings.EqualFold(bound.Kind, props.Kind) {
-			return fmt.Errorf("variable %q has conflicting kinds", props.Name)
 		}
 		if bound.Properties == nil {
 			bound.Properties = props.Properties
-		} else if props.Properties != nil && !reflect.DeepEqual(bound.Properties, props.Properties) {
+		} else if props.Properties != nil && !reflect.DeepEqual(sortedSelectors(bound.Properties), sortedSelectors(props.Properties)) {
 			return fmt.Errorf("variable %q has conflicting selectors, specify them together", props.Name)
 		}
-		node.ResourceProperties = bound
+	}
+	// Keep explicit aliases until the provider can resolve them.
+	for _, node := range nodes {
+		props := node.ResourceProperties
+		if node.IsAnonymous || props == nil {
+			continue
+		}
+		bound := p.matchVariables[props.Name].ResourceProperties
+		if props.Kind == "" {
+			props.Kind = bound.Kind
+		}
+		props.Properties = bound.Properties
 	}
 	return nil
 }

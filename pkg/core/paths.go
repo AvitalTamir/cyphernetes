@@ -62,6 +62,13 @@ type pathLink struct {
 	edge Edge
 }
 
+type pathTargets struct {
+	rule     RelationshipRule
+	reversed bool
+	targets  []relationshipResource
+	links    map[string][]pathLink
+}
+
 func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, objects map[Node]*binding) ([]matchRow, error) {
 	left, right := rel.LeftNode.ResourceProperties, rel.RightNode.ResourceProperties
 	starts, _ := state.getResources(left.Name)
@@ -83,7 +90,7 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 	// Intermediate lists are unfiltered, even when the same kind also
 	// appears as a filtered endpoint. Keep lists and links local to this query.
 	intermediate := make(map[string]*NodePattern)
-	links := make(map[[2]*NodePattern]map[string][]pathLink)
+	matches := make(map[[2]*NodePattern]*pathTargets)
 	var rows []matchRow
 	steps := 0
 	var walk func(*NodePattern, string, int, []*binding, []Edge) error
@@ -109,14 +116,23 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 				}
 			}
 			key := [2]*NodePattern{from, to}
-			if links[key] == nil {
-				index, err := q.pathLinks(from, to, state, objects)
+			if matches[key] == nil {
+				rule, err := q.relationshipRule(kind, next)
 				if err != nil {
 					return err
 				}
-				links[key] = index
+				resources, _ := state.getResources(to.ResourceProperties.Name)
+				reversed := rule.KindA == next
+				matches[key] = &pathTargets{
+					rule: rule, reversed: reversed, links: make(map[string][]pathLink),
+					targets: prepareRelationshipResources(resources, rule.MatchCriteria, reversed),
+				}
 			}
-			for _, link := range links[key][trail[len(trail)-1].Key()] {
+			links, err := matches[key].neighbors(trail[len(trail)-1], to.ResourceProperties.Name, objects, state.evidence)
+			if err != nil {
+				return err
+			}
+			for _, link := range links {
 				steps++
 				if steps > maxPathSteps {
 					return fmt.Errorf("path traversal exceeded %d steps, narrow the endpoints or hop range", maxPathSteps)
@@ -145,32 +161,43 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 	return rows, nil
 }
 
-func (q *QueryExecutor) pathLinks(from, to *NodePattern, state *executionState, objects map[Node]*binding) (map[string][]pathLink, error) {
-	pairs, typ, err := q.matchRelationship(&Relationship{LeftNode: from, RightNode: to}, state)
-	if err != nil {
-		return nil, err
+// Only expand sources reached by the walk. A dense layer can contain
+// millions of valid pairs even when LIMIT needs just one path.
+func (m *pathTargets) neighbors(from *binding, to string, objects map[Node]*binding, evidence bool) ([]pathLink, error) {
+	key := from.Key()
+	if links, ok := m.links[key]; ok {
+		return links, nil
 	}
-	links := make(map[string][]pathLink)
-	for _, pair := range pairs {
-		a, err := resourceNode("", pair.Left)
+	source := prepareRelationshipResources([]map[string]interface{}{from.resource}, m.rule.MatchCriteria, !m.reversed)[0]
+	var links []pathLink
+	for _, candidate := range m.targets {
+		a, b := source, candidate
+		if m.reversed {
+			a, b = b, a
+		}
+		pair, ok := matchPair(a, b, m.rule, m.reversed)
+		if !ok {
+			continue
+		}
+		node, err := resourceNode(to, pair.Right)
 		if err != nil {
 			return nil, err
 		}
-		b, err := resourceNode(to.ResourceProperties.Name, pair.Right)
-		if err != nil {
-			return nil, err
-		}
-		edge := Edge{From: b.Key(), To: a.Key(), Type: string(typ)}
-		if state.evidence {
+		edge := Edge{From: node.Key(), To: key, Type: string(m.rule.Relationship)}
+		if evidence {
 			edge.Evidence = pair.evidence()
 		}
-		target := objects[b]
+		target := objects[node]
 		if target == nil {
 			// Intermediate nodes only appear in the graph, never in RETURN.
-			b.Id = edge.From
-			target = &binding{Node: b}
+			node.Id = edge.From
+			target = &binding{Node: node, resource: pair.Right}
 		}
-		links[edge.To] = append(links[edge.To], pathLink{target, edge})
+		links = append(links, pathLink{target, edge})
+		if len(links) > maxPathSteps {
+			break // The walk will either fill its page or hit the step limit.
+		}
 	}
+	m.links[key] = links
 	return links, nil
 }

@@ -204,17 +204,40 @@ func (q *QueryExecutor) Describe(kind string) (KindDescription, error) {
 	}
 	slices.Sort(d.Fields)
 	d.Fields = slices.Compact(d.Fields)
-	for _, rule := range GetRelationshipRules() {
-		other := rule.KindA
-		if rule.KindA == ruleResource(gvr) {
-			other = rule.KindB
-		} else if rule.KindB != ruleResource(gvr) {
-			continue
-		}
-		if _, err := q.findGVR(other); err != nil && other != "*" {
-			continue
-		}
+	q.eachRelationship(ruleResource(gvr), func(rule RelationshipRule, _ string) {
 		d.Relationships = append(d.Relationships, plannedRelationship(rule, rule.KindA, rule.KindB))
-	}
+	})
 	return d, nil
+}
+
+// RelatedKinds lists known neighbors for graph expansion without full discovery.
+func (q *QueryExecutor) RelatedKinds(kind string) ([]string, error) {
+	gvr, err := q.findGVR(kind)
+	if err != nil {
+		return nil, err
+	}
+	kinds := []string{}
+	q.eachRelationship(ruleResource(gvr), func(_ RelationshipRule, other string) {
+		if other != "*" {
+			kinds = append(kinds, other)
+		}
+	})
+	slices.Sort(kinds)
+	return slices.Compact(kinds), nil
+}
+
+func (q *QueryExecutor) eachRelationship(resource string, visit func(RelationshipRule, string)) {
+	for _, rule := range q.knownRules() {
+		other := rule.KindA
+		if rule.KindA == resource {
+			other = rule.KindB
+		} else if rule.KindB != resource {
+			continue
+		}
+		if other == "*" {
+			visit(rule, other)
+		} else if gvr, err := q.findGVR(other); err == nil {
+			visit(rule, ruleResource(gvr))
+		}
+	}
 }

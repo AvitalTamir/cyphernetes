@@ -181,16 +181,17 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				if err != nil {
 					return *results, err
 				}
+				target, foreign := ruleResource(targetGVR), ruleResource(foreignGVR)
 				for _, resourceRelationship := range rules {
-					if (strings.EqualFold(targetGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindB)) ||
-						(strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(targetGVR.Resource, resourceRelationship.KindB)) {
+					if (strings.EqualFold(target, resourceRelationship.KindA) && strings.EqualFold(foreign, resourceRelationship.KindB)) ||
+						(strings.EqualFold(foreign, resourceRelationship.KindA) && strings.EqualFold(target, resourceRelationship.KindB)) {
 						rule = resourceRelationship
 					}
 				}
 
 				if rule.Relationship == "" {
 					// no relationship type found, error out
-					return *results, fmt.Errorf("relationship type not found between %s and %s", targetGVR.Resource, foreignGVR.Resource)
+					return *results, fmt.Errorf("relationship type not found between %s and %s", target, foreign)
 				}
 
 				// Now according to which is the node that needs to be created, we'll construct the spec from the node properties and from the relevant part of the spec that's defined in the relationship
@@ -202,7 +203,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				var defaultPropFields []string
 				var foreignDefaultPropFields []string
 
-				if rule.KindA == targetGVR.Resource {
+				if strings.EqualFold(rule.KindA, target) {
 					criteriaField = rule.MatchCriteria[0].FieldA
 					foreignCriteriaField = rule.MatchCriteria[0].FieldB
 
@@ -212,7 +213,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 						foreignDefaultPropFields = append(foreignDefaultPropFields, prop.FieldB)
 					}
 
-				} else if rule.KindA == foreignGVR.Resource {
+				} else if strings.EqualFold(rule.KindA, foreign) {
 					criteriaField = rule.MatchCriteria[0].FieldB
 					foreignCriteriaField = rule.MatchCriteria[0].FieldA
 

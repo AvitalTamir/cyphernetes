@@ -43,6 +43,25 @@ func (row matchRow) path() string {
 }
 
 func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
+	kinds := make(map[string]string)
+	for _, node := range c.Nodes {
+		props := node.ResourceProperties
+		if first, ok := kinds[props.Name]; ok && first != props.Kind {
+			a, err := q.findGVR(first)
+			if err != nil {
+				return err
+			}
+			b, err := q.findGVR(props.Kind)
+			if err != nil {
+				return err
+			}
+			if a != b {
+				return fmt.Errorf("variable %q has conflicting kinds", props.Name)
+			}
+		}
+		kinds[props.Name] = props.Kind
+	}
+
 	state.matchNodes = c.Nodes
 	objects := make(map[Node]*binding)
 	visited := make(map[string]bool)

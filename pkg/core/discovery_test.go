@@ -98,6 +98,16 @@ func TestDiscoveryPerProvider(t *testing.T) {
 	const query = "MATCH (p:Pod)->(other) RETURN other.metadata.name"
 	for _, q := range []*QueryExecutor{with, without, with} {
 		result := executeTestQuery(t, q, query)
+		kinds, err := q.RelatedKinds("Pod")
+		if err != nil || slices.Contains(kinds, "serviceaccounts") != (q == with) {
+			t.Fatalf("neighbors %v: %v", kinds, err)
+		}
+		desc, err := q.Describe("Pod")
+		if err != nil || slices.ContainsFunc(desc.Relationships, func(r PlannedRelationship) bool {
+			return r.Right == "serviceaccounts"
+		}) != (q == with) {
+			t.Fatalf("description %v: %v", desc, err)
+		}
 		if (len(result.Graph.Edges) == 1) != (q == with) {
 			t.Fatalf("unexpected discovered relationships %v", result.Graph)
 		}

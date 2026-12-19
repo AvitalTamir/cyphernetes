@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
@@ -118,6 +119,16 @@ func TestStableWatchResults(t *testing.T) {
 	}
 }
 
+type recordCustomCreate struct {
+	*manifest.Provider
+	created string
+}
+
+func (p *recordCustomCreate) CreateK8sResource(kind, name, _ string, _ any, _ bool) error {
+	p.created = kind + "/" + name
+	return nil
+}
+
 func TestServiceInCustomGroup(t *testing.T) {
 	p, err := manifest.Parse([]byte(`
 apiVersion: v1
@@ -144,5 +155,32 @@ metadata: {name: backend, labels: {app: web}}
 	result = executeTestQuery(t, q, "MATCH (s:services.foo.example), (c:core.services) RETURN s, c")
 	if len(result.Graph.Nodes) != 2 {
 		t.Fatalf("expected both Services, got %v", result.Graph)
+	}
+
+	result = executeTestQuery(t, q, `MATCH (s:Service), (s:svc {name: "web", namespace: "default"}), (s:core.services {namespace: "default", name: "web"}) RETURN s`)
+	if len(result.Graph.Nodes) != 1 || result.Graph.Nodes[0].Kind != "Service" {
+		t.Fatalf("aliases did not resolve to one Service: %v", result.Graph)
+	}
+	ast, err := ParseQuery("MATCH (s:core.services), (s:services.foo.example) DELETE s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "conflicting kinds") {
+		t.Fatalf("expected conflicting kinds, got %v", err)
+	}
+
+	recorder := &recordCustomCreate{Provider: p}
+	q, _ = NewQueryExecutor(recorder)
+	q.discovery.base = []RelationshipRule{{
+		KindA: "services.foo.example", KindB: "pods", Relationship: "CUSTOM",
+		MatchCriteria: []MatchCriterion{{FieldA: "$.metadata.name", FieldB: "$.metadata.name", ComparisonType: ExactMatch}},
+	}}
+	executeTestQuery(t, q, "MATCH (p:Pod) CREATE (p)->(s:services.foo.example)")
+	if recorder.created != "services.foo.example/backend" {
+		t.Fatal(recorder.created)
+	}
+	executeTestQuery(t, q, "MATCH (s:services.foo.example) CREATE (s)->(p:Pod)")
+	if recorder.created != "Pod/web" {
+		t.Fatal(recorder.created)
 	}
 }
