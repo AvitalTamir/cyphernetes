@@ -27,6 +27,7 @@ interface GraphData {
 interface GraphVisualizationProps {
   data: string | null;
   dark?: boolean;
+  allNamespaces?: boolean;
   onNodeHover: (highlightedNodes: Set<GraphNode>) => void;
   onExpand?: (query: string) => void;
 }
@@ -35,7 +36,7 @@ interface GraphVisualizationProps {
 const isKind = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z][A-Za-z0-9]*(?:[.-][A-Za-z][A-Za-z0-9]*)*$/.test(value);
 
-function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: string) => void }) {
+function ExpandNode({ node, allNamespaces, onExpand }: { node: GraphNode; allNamespaces?: boolean; onExpand: (query: string) => void }) {
   const [kinds, setKinds] = useState<string[]>([]);
   const [message, setMessage] = useState('Loading related kinds…');
   const [kind, setKind] = useState('');
@@ -60,8 +61,10 @@ function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: str
   if (!kinds.length) return <span role="status">{message}</span>;
   const expand = () => {
     if (!kinds.includes(kind)) return;
-    const namespace = node.namespace ? `, namespace: ${JSON.stringify(node.namespace)}` : '';
-    onExpand(`MATCH (a:${node.kind} {name: ${JSON.stringify(node.name)}${namespace}})->(b:${kind}) RETURN a, b`);
+    const ns = node.namespace ? `namespace: ${JSON.stringify(node.namespace)}` : '';
+    const source = `name: ${JSON.stringify(node.name)}` + (ns ? ', ' + ns : '');
+    const target = ns && !allNamespaces ? ` {${ns}}` : '';
+    onExpand(`MATCH (a:${node.kind} {${source}})->(b:${kind}${target}) RETURN a, b`);
   };
   return (
     <div className="node-expand">
@@ -193,7 +196,7 @@ function linkLabel(link: Link) {
 
 const initialView = { x: 0, y: 0, zoom: 1 };
 const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(
-  ({ data, onNodeHover, onExpand, dark }, ref) => {
+  ({ data, onNodeHover, onExpand, dark, allNamespaces }, ref) => {
   const graph = useMemo(() => parseGraph(data), [data]);
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 850, height: 410 });
@@ -359,7 +362,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
               <button aria-label="Close details" onClick={() => inspect(null)}>×</button>
             </header>
             {onExpand && !selected.context && selected.name && isKind(selected.kind) &&
-              <ExpandNode key={selected.id} node={selected} onExpand={onExpand} />}
+              <ExpandNode key={selected.id} node={selected} allNamespaces={allNamespaces} onExpand={onExpand} />}
             {selected.links.length === 0 ? <span>No connections in this graph.</span> : (
               <ul aria-label="Connections">
                 {selected.links.map((link, i) => (

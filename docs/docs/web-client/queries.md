@@ -79,11 +79,11 @@ MATCH (p:Pod) RETURN p.metadata.name, p.status.phase
 
 **Run query** runs once. To keep the map and results up to date, open the **2s** menu beside it. Choose **2 seconds**, **5 seconds**, **10 seconds**, **30 seconds** or **1 minute**. The query runs immediately, then waits that long after each response.
 
-<img src="/img/web/watch.png" width="784" alt="The auto-refresh menu beside Run query offers five intervals from 2 seconds to 1 minute" loading="lazy" />
+<img src="/img/web/auto-refresh.png" width="784" alt="The auto-refresh menu beside Run query offers five intervals from 2 seconds to 1 minute" loading="lazy" />
 
-Choose a different interval to change the delay. Click **Stop refreshing** to keep the last result. Editing or loading a query, expanding a resource, changing namespaces or hitting an error also stops polling.
+Choose a different interval to change the delay. Click **Stop** to keep the last result. Editing or loading a query, expanding a resource, changing namespaces or hitting an error also stops polling.
 
-Polling can miss changes between reads. File sessions (`-f`) load data once. To follow edits to a file, use [`--watch` in the CLI](../cli.md#watch-a-query).
+Polling can miss changes between reads. File sessions (`-f`) load data once.
 
 ## Change the theme
 

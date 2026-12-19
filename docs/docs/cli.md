@@ -16,7 +16,7 @@ cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.met
 
 By default, `query` prints the fields in `RETURN` as JSON. Add `--graph` to get both `Data` and `Graph`. Follow `Graph.Edges` to pair each Service with its Pods. A Service that selects several Pods can appear just once in `Data`.
 
-Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
+Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Custom kinds include their API group, as in `Policy.foo.example/default/gate`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
 
 - `--format yaml` prints YAML with lowercase graph keys.
 - `-r` or `--raw-output` disables JSON highlighting. Piped JSON is already uncolored.
@@ -51,21 +51,6 @@ cyphernetes query -f docs/static/playground/shop.yaml \
 ```
 
 `EXPLAIN` shows the plan without listing resources. Here the Deployment's Pod template labels must contain every entry in the Service selector. To see which objects match, remove `EXPLAIN` and pass `--graph`. The shell also accepts `EXPLAIN`.
-
-## Watch a query
-
-Pass `--watch` to `cyphernetes query` or `kubectl cypher`. Both commands print the first result as one JSON line, then print a new line only when the result changes. Press **Ctrl+C** to stop.
-
-```bash
-cyphernetes query -n shop --watch 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
-kubectl cypher -n shop --watch --interval 5s 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
-```
-
-The CLI waits two seconds between reads by default. Set `--interval` to a positive duration to change the delay. Polling can miss changes between reads. It does not use the Kubernetes Watch API.
-
-Use `-f PATH` to reread a file or directory on each poll. `--watch` requires a read-only query and JSON output. It rejects stdin, `IN` and `EXPLAIN`.
-
-The [web client](./web-client/queries.md#refresh-a-live-query) can refresh queries on live clusters. The interactive shell, playground and MCP run each query once.
 
 ## Trace an Ingress or Service
 
