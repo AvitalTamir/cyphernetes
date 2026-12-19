@@ -134,8 +134,8 @@ describe('Result views', () => {
   ];
 
   it('keeps resource names and messages together while searching trace findings', () => {
-    render(<ResultsDisplay result={JSON.stringify({ findings })} error={null} darkTheme />);
-    expect(screen.getByRole('tab', { name: 'Findings', selected: true })).toBeInTheDocument();
+    render(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null} darkTheme />);
+    expect(screen.getByRole('tab', { name: 'Trace checks', selected: true })).toBeInTheDocument();
     for (const f of findings) {
       expect(screen.getByRole('img', { name: f.status })).toBeInTheDocument();
       expect(screen.getByText(f.message)).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('Result views', () => {
   });
 
   it('switches between findings and source with the mouse or keyboard', () => {
-    render(<ResultsDisplay result={JSON.stringify({ findings })} error={null} darkTheme={false} />);
+    render(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null} darkTheme={false} />);
     const yaml = screen.getByRole('tab', { name: 'YAML' });
     fireEvent.click(yaml);
     expect(screen.getByRole('code').textContent).toContain('status: warning');
@@ -167,7 +167,7 @@ describe('Result views', () => {
       darkTheme={false} filterManagedFields onFilterChange={onFilterChange} />);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hide managed fields' }));
     expect(onFilterChange).toHaveBeenCalledWith(false);
-    view.rerender(<ResultsDisplay result={JSON.stringify({ findings })} error={null}
+    view.rerender(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null}
       darkTheme={false} filterManagedFields onFilterChange={onFilterChange} />);
     expect(screen.queryByRole('checkbox')).toBeNull();
   });

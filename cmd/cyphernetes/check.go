@@ -113,6 +113,9 @@ func checkRule(before, after *manifest.Provider, query, namespace string, requir
 		if err != nil {
 			return nil, err
 		}
+		if _, err := q.Explain(ast); err != nil {
+			return nil, err
+		}
 		var paths []string
 		_, err = q.Execute(ast, namespace, core.WithPaths(&paths))
 		return sets.New(paths...), err

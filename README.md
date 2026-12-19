@@ -1,14 +1,34 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/avitaltamir/cyphernetes)](https://goreportcard.com/report/github.com/avitaltamir/cyphernetes)
 [![Go Reference](https://pkg.go.dev/badge/github.com/avitaltamir/cyphernetes.svg)](https://pkg.go.dev/github.com/avitaltamir/cyphernetes)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/cyphernetes-operator)](https://artifacthub.io/packages/search?repo=cyphernetes-operator)
-<br /><br /><br /><br />
-![logo_sticker_style_small](https://github.com/user-attachments/assets/3c04d2b0-b2de-4997-bb93-dd9295e4de1d)
-<br /><br /><br /><br />
-<img width="1440" alt="Cyphernetes Web UI" src="https://github.com/user-attachments/assets/ccbfc41f-ba52-4a65-8f88-f8991c74b90c" />
-<br /><br /><br /><br />
 
 # Cyphernetes
+
+Cyphernetes is a graph query language for Kubernetes. Use it from your terminal, browser or an AI agent to follow the selectors and references that connect resources. Query a live cluster, a snapshot or rendered manifests.
+
+[Open the playground](https://cyphernet.es/playground) · [Connect an agent](https://cyphernet.es/docs/mcp) · [Install](https://cyphernet.es/docs/installation)
+
+## Ask an agent to trace a route
+
+> Which Ingress can route traffic to the preview Deployment? Show the evidence for each hop.
+
+An agent can use the [read-only MCP server](https://cyphernet.es/docs/mcp) to answer from [ten sample objects](docs/static/playground/shop.yaml). The Ingress names the `catalog` Service. Its selector matches Pod templates for **both** stable and preview.
+
+![The explain_relationship tool follows store to catalog and catalog-preview, then shows the selector and backend fields](docs/static/img/preview.gif)
+
+[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears.
+
+Use `query_batch` for independent questions. In an [8,000-object trial](https://cyphernet.es/docs/mcp#agent-comparison), one call found the Service with no Pods and every direct neighbor of another Service.
+
+To build from source and open a sample trace, run these commands from the repository root.
+
+```bash
+go build -o ./cyphernetes ./cmd/cyphernetes
+./cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
+```
+
+## Investigate a broken route
 
 Why is checkout down? Start at the Ingress and follow each backend to its Service, EndpointSlices and Pods.
 
@@ -16,7 +36,7 @@ Why is checkout down? Start at the Ingress and follow each backend to its Servic
 cyphernetes trace ingress/shop -n production
 ```
 
-[Try the same investigation offline](docs/docs/trace.md) by appending `-f examples/trace/shop.yaml`. One path stops at a missing Service. The other leads to an unready endpoint and a Pod whose readiness probe returned HTTP 503.
+[Try the same investigation offline](https://cyphernet.es/docs/trace) by appending `-f examples/trace/shop.yaml`. One path stops at a missing Service. The other leads to an unready endpoint and a Pod whose readiness probe returned HTTP 503.
 
 To see which Deployments the Service selector matches, query the Pod templates.
 
@@ -38,32 +58,25 @@ cyphernetes query -A '
 
 A Service without a selector can appear here by design. Both queries only read resources. Use `--dry-run` to preview writes.
 
-📚 **Documentation**
+See the [CLI reference](https://cyphernet.es/docs/cli) and [query language](https://cyphernet.es/docs/language).
 
-See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
-
-## Open a trace and save a runbook
+## Inspect a trace in the web client
 
 ```bash
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Open the printed URL, select the checkout Service and expand its Pods. Search trace findings or switch to the raw YAML and JSON. The web client includes Light, Dark, Forest, Desert, Ocean and Autumn themes. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](docs/docs/cli.md#web)
+Open the printed URL and search **Trace checks** for `warning`. Select the checkout Service and expand its Pods to inspect the failing probe.
 
-## Keep an eye on missing backends
+Use **Saved queries** to keep the editor text for later or open [checkout.cypher](examples/trace/checkout.cypher) to check Pod and endpoint readiness. Click **Run query** to see results from the selected data source.
 
-```bash
-cyphernetes query -n production --graph '
-  WATCH MATCH (s:Service {name: "checkout"})
-  OPTIONAL MATCH (s)->(p:Pod)
-  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
-```
+[Web client guide](https://cyphernet.es/docs/web-client) · [Inspect the route](https://cyphernet.es/docs/web-client/relationships) · [Saved queries and history](https://cyphernet.es/docs/web-client/runbooks)
 
-Checkout stays in the output even if its last Pod disappears. The CLI prints the initial result and each change as JSON lines. See [watch and explain](docs/docs/cli.md#watch-a-query) and [bounded paths](docs/docs/language.md#follow-indirect-relationships).
+![A trace in the Ocean theme showing the missing Service and the failed checkout readiness probe](docs/static/img/web/trace.png)
 
 ## Startup and discovery
 
-The shell, web client and query command start without downloading the cluster's OpenAPI schemas. Built-in paths such as Service → Pod work with resource discovery alone. Field completion and inferred relationships load the API groups they need and reuse them in memory. See [how discovery works and how to benchmark startup](docs/docs/cli.md#startup-and-discovery).
+The shell, web client and query command start without downloading the cluster's OpenAPI schemas. Built-in paths such as Service → Pod work with resource discovery alone. Field completion and inferred relationships load the API groups they need and reuse them in memory. See [how discovery works and how to benchmark startup](https://cyphernet.es/docs/cli#startup-and-discovery).
 
 ## Try it without a cluster
 
@@ -75,7 +88,7 @@ cyphernetes query -f docs/static/playground/shop.yaml --graph '
   RETURN i.metadata.name, s.metadata.name, s.spec.selector'
 ```
 
-The checkout Service has a typo in its selector. Edit the manifest, run the same query again and see what changed. For your own data, pipe rendered YAML into `query -f -` or save a Kubernetes List with `cyphernetes snapshot Deployment,Service,Pod -n shop > shop.json`. See [offline queries and snapshots](docs/docs/offline.md) for the full walkthrough.
+The checkout Service has a typo in its selector. Edit the manifest, run the same query again and see what changed. For your own data, pipe rendered YAML into `query -f -` or save a Kubernetes List with `cyphernetes snapshot Deployment,Service,Pod -n shop > shop.json`. See [offline queries and snapshots](https://cyphernet.es/docs/offline) for the full walkthrough.
 
 ## Catch routing changes in CI
 
@@ -88,144 +101,39 @@ cyphernetes check before
 cyphernetes check after --base before
 ```
 
-The last command fails because the Ingress gained a path to the preview Deployment and lost its path to the stable one. Save your own queries under `.cyphernetes/` and run `cyphernetes check ./manifests` on rendered YAML. See [checks and GitHub Actions](docs/docs/checks.md).
+The last command fails because the Ingress gained a path to the preview Deployment and lost its path to the stable one. Save your own queries under `.cyphernetes/` and run `cyphernetes check ./manifests` on rendered YAML. See [checks and GitHub Actions](https://cyphernet.es/docs/checks).
 
 ## Investigate with an MCP client
 
-Start a read-only server over stdio with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The client can inspect schemas, validate queries and explain which fields connect two resources. Add `--base ./before` in file mode to compare graphs. See [MCP setup, limits and a measured kubectl comparison](docs/docs/mcp.md).
+Start a [read-only MCP server](https://cyphernet.es/docs/mcp) with `cyphernetes mcp -f ./manifests` or use `cyphernetes mcp --context staging -n shop` for a live namespace. The server includes a [query guide](internal/mcpserver/queries.md) for agents at `cyphernetes://guide/queries`. Add `--base ./before` in file mode to compare graphs.
 
-## How?
+## Other ways to use Cyphernetes
 
-Cyphernetes is a [Cypher](https://neo4j.com/developer/cypher/)-inspired query language for Kubernetes.
-A mixture of ASCII-art, SQL and JSONPath, it lets the user express Kubernetes graph operations in a fun and creative way.
-Cyphernetes works out-of-the-box with your CRDs, supports multi-cluster queries, and more.
+- Use `cyphernetes shell` for interactive [queries and macros](https://cyphernet.es/docs/cli).
+- Run `cyphernetes query` or the `kubectl cypher` plugin in scripts.
+- Build controllers with the [operator](https://cyphernet.es/docs/operator) or embed the engine in [Go](https://cyphernet.es/docs/integration).
 
-There are multiple ways to run Cyphernetes queries:
-1. Using the web client by running `cyphernetes web` from your terminal, then visiting the printed local URL
-2. Using the interactive shell by running `cyphernetes shell` in your terminal
-3. Running a single query from the command line by running `cyphernetes query "your query"` - great for scripting and CI/CD pipelines
-4. Using the `kubectl cypher` plugin (install using Krew or download from latest release)
-5. Creating a [Cyphernetes DynamicOperator](https://github.com/avitaltamir/cyphernetes/blob/main/operator/test/e2e/samples/dynamicoperator-ingressactivator.yaml) using the cyphernetes-operator to define powerful Kubernetes workflows on-the-fly
-6. Using the Cyphernetes API in your own Go programs.
-
-### Examples
-```graphql
-// Get the desired and running replicas for all deployments
-MATCH (d:Deployment)
-RETURN d.spec.replicas AS desiredReplicas, 
-       d.status.availableReplicas AS runningReplicas;
-
-{
-  "d": [
-    {
-      "desiredReplicas": 2,
-      "name": "coredns",
-      "runningReplicas": 2
-    }
-  ]
-}
-
-Query executed in 9.081292ms
-```
-
-Cyphernetes' superpower is understanding the relationships between Kubernetes resource kinds.
-This feature is expressed using the arrows (`->`) you see in the example queries.
-Relationships let us express connected operations in a natural way, and without having to worry about the underlying Kubernetes API:
-
-```graphql
-// This is similar to `kubectl expose`
-MATCH (d:Deployment {name: "nginx"})
-CREATE (d)->(s:Service);
-
-Created services/nginx
-
-Query executed in 30.692208ms
-```
-
-## Get Cyphernetes
-
-Using Homebrew:
+## Install
 
 ```bash
 brew install cyphernetes
 ```
 
-Using go:
-
-```bash
-go install github.com/avitaltamir/cyphernetes/cmd/cyphernetes@latest
-```
-
-Alternatively, grab a binary from the [Releases page](https://github.com/AvitalTamir/cyphernetes/releases).
+[Other installation methods](https://cyphernet.es/docs/installation) include Go, prebuilt binaries and building from source.
 
 ## Development
 
-The Cyphernetes monorepo is a multi-package project that includes the core Cyphernetes Go package, a CLI, a web client, and an operator.
-
-```
-.
-├── cmd # The CLI (this is where the cyphernetes binary lives)
-│   └── cyphernetes
-│       └── ...
-├── docs # The cyphernet.es website
-│   └── ...
-├── operator # The operator
-│   └── ...
-├── pkg
-│   └── core # The core Cyphernetes package (parser and engine behind the language features)
-│   └── provider # An interface for different backend implementations
-│       └── apiserver # A client for the Kubernetes API server
-├── web # The web client
-│   └── src
-│       └── ...
-```
-
-### Prerequisites
-
-* Go (Latest)
-* Make (for running make commands)
-* NodeJS (Latest, for building the web client)
-* pnpm (9+, for building the web client)
-
-### Getting Started
-
-To get started with development:
-
-Clone the repository:
+Use Go 1.24 or later. The CLI includes a built copy of the web client.
 
 ```bash
-git clone https://github.com/avitaltamir/cyphernetes.git
+go build -o ./cyphernetes ./cmd/cyphernetes
+go test ./pkg/core ./pkg/provider/... ./pkg/trace ./internal/...
 ```
 
-Navigate to the project directory:
-
-```bash
-cd cyphernetes
-```
-
-### Building the Core Project
-
-Running `make` will build the operator manifests and web client static assets, then build the binary and run the tests.
-
-```bash
-make
-```
-
-### Building the Web Client
-
-```bash
-make web-build
-```
-
-### Building the Operator
-
-```bash
-make operator-build
-```
-
-### Contributing
-
-Contributions are welcome! Please feel free to submit pull requests, open issues, and provide feedback.
+- The parser and query engine live in [pkg/core](pkg/core). The [providers](pkg/provider) supply data from Kubernetes or manifests.
+- Use Node.js and pnpm 9 to rebuild the [web client](web) with `make web-build`.
+- See the [website instructions](docs/README.md) for the playground and demos.
+- The [operator](operator) has its own Go module. Build it with `make -C operator build`.
 
 ## License
 
@@ -246,4 +154,3 @@ Cyphernetes is open-sourced under the Apache 2.0 license. See the [LICENSE](LICE
   * [Noé Tarbouriech](https://github.com/noetarbouriech)
   * [Michael Darin](https://github.com/mdarin)
   * [Anand Francis Joseph](https://github.com/anandf)
-
