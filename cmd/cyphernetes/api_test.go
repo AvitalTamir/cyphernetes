@@ -51,10 +51,11 @@ func TestOfflineWebAPI(t *testing.T) {
 	request("query", `{"query":"MATCH (p:Pod) DELETE p","readOnly":false}`, 400, "read-only")
 	request("query", `{"query":"IN prod MATCH (p:Pod) RETURN p"}`, 400, "IN cannot")
 	request("query", `{"query":"EXPLAIN MATCH (p:Pod) RETURN p"}`, 200, "steps", "MATCH")
-	body := request("query", `{"query":"WATCH MATCH (s:Service)->(p:Pod) RETURN p.metadata.name"}`, 200)
+	request("query", `{"query":"WATCH MATCH (p:Pod) RETURN p"}`, 400, "expected MATCH")
+	body := request("query", `{"query":"MATCH (s:Service)->(p:Pod) RETURN p.metadata.name"}`, 200)
 	var response QueryResponse
-	if err := json.Unmarshal([]byte(body), &response); err != nil || !response.Watch || !strings.Contains(response.Result, "checkout-1") || !strings.Contains(response.Graph, "Evidence") {
-		t.Fatalf("unexpected watch response %s", body)
+	if err := json.Unmarshal([]byte(body), &response); err != nil || !strings.Contains(response.Result, "checkout-1") || !strings.Contains(response.Graph, "Evidence") {
+		t.Fatalf("unexpected response %s", body)
 	}
 	request("namespace", `{"namespace":"elsewhere"}`, 200)
 	request("query", `{"query":"MATCH (p:Pod) RETURN p"}`, 200, `"Nodes\":[]`)
@@ -71,7 +72,6 @@ func TestWebRejectsReadOnlyMutations(t *testing.T) {
 		{ContextInfo{Trace: "ingress/shop"}, `{"query":"MATCH (p:Pod) DELETE p"}`},
 		{ContextInfo{Offline: true}, `{"query":"MATCH (p:Pod) DELETE p"}`},
 		{ContextInfo{}, `{"query":"MATCH (p:Pod) DELETE p","readOnly":true}`},
-		{ContextInfo{}, `{"query":"WATCH MATCH (p:Pod) DELETE p"}`},
 		{ContextInfo{}, `{"query":"EXPLAIN MATCH (p:Pod) DELETE p"}`},
 	} {
 		api := &webAPI{info: tc.info}

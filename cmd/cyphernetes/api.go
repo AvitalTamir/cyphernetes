@@ -22,7 +22,6 @@ type QueryRequest struct {
 type QueryResponse struct {
 	Result string `json:"result"`
 	Graph  string `json:"graph"`
-	Watch  bool   `json:"watch,omitempty"`
 }
 
 type ContextInfo struct {
@@ -110,7 +109,7 @@ func (a *webAPI) handleQuery(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Error marshaling graph: %v", err)})
 		return
 	}
-	c.JSON(http.StatusOK, QueryResponse{Result: string(resultJSON), Graph: string(graphJSON), Watch: mode == "WATCH"})
+	c.JSON(http.StatusOK, QueryResponse{Result: string(resultJSON), Graph: string(graphJSON)})
 }
 
 func (a *webAPI) handleTrace(c *gin.Context) {
@@ -124,27 +123,12 @@ func (a *webAPI) handleTrace(c *gin.Context) {
 }
 
 func handleRelationships(c *gin.Context) {
-	p := executor.Provider()
-	kind, err := p.FindGVR(c.Query("kind"))
+	kinds, err := executor.RelatedKinds(c.Query("kind"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	kinds := sets.New[string]()
-	for _, rule := range core.GetRelationshipRules() {
-		other := rule.KindA
-		if rule.KindA == kind.Resource {
-			other = rule.KindB
-		} else if rule.KindB != kind.Resource {
-			continue
-		}
-		if other != "*" {
-			if resource, err := p.FindGVR(other); err == nil {
-				kinds.Insert(resource.Resource)
-			}
-		}
-	}
-	c.JSON(http.StatusOK, gin.H{"kinds": sets.List(kinds)})
+	c.JSON(http.StatusOK, gin.H{"kinds": kinds})
 }
 
 func handleAutocomplete(c *gin.Context) {

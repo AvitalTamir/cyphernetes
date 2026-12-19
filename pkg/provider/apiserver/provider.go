@@ -311,8 +311,8 @@ func (p *APIServerProvider) FindGVR(kind string) (schema.GroupVersionResource, e
 
 	// If kind contains dots (but not starting with core.), treat it as a fully qualified name
 	if strings.Contains(kind, ".") {
-		// Try exact match only
-		if gvr, ok := p.gvrCache[kind]; ok {
+		// Graph keys use the original Kind case, including for custom resources.
+		if gvr, ok := p.gvrCache[strings.ToLower(kind)]; ok {
 			return gvr, nil
 		}
 		return schema.GroupVersionResource{}, fmt.Errorf("resource %q not found", kind)
@@ -846,7 +846,7 @@ func (g *schemaGroup) load() (map[string][]string, error) {
 // GetOpenAPIResourceSpecsForKind loads only the kind's group/version, including
 // local definitions referenced by its schemas.
 func (p *APIServerProvider) GetOpenAPIResourceSpecsForKind(kind string) (map[string][]string, error) {
-	gvr, err := p.FindGVR(kind)
+	gvr, err := p.findGVRForResourceOperation(kind)
 	if err != nil {
 		return nil, err
 	}
@@ -1095,6 +1095,7 @@ func (p *APIServerProvider) initGVRCache() error {
 			} else {
 				// Store resource.group format
 				p.gvrCache[r.Name+"."+gv.Group] = gvr
+				p.gvrCache[strings.ToLower(r.Kind)+"."+gv.Group] = gvr
 				if r.SingularName != "" {
 					p.gvrCache[r.SingularName+"."+gv.Group] = gvr
 				}

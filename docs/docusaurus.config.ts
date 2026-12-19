@@ -7,13 +7,13 @@ import type * as Preset from "@docusaurus/preset-classic";
 const config: Config = {
   title: "Cyphernetes",
   tagline: "Query Kubernetes relationships from your agent, terminal or browser",
-  favicon: "img/cyphernetes.svg",
+  favicon: "img/favicon.svg",
   headTags: [
     {tagName: "link", attributes: {rel: "preload", href: "/fonts/plex-sans.woff2", as: "font", type: "font/woff2", crossorigin: "anonymous"}},
   ],
 
   // Set the production url of your site here
-  url: "https://docs.cyphernet.es",
+  url: "https://cyphernet.es",
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: "/",
@@ -72,10 +72,6 @@ const config: Config = {
     },
     navbar: {
       title: "Cyphernetes",
-      logo: {
-        alt: "",
-        src: "img/cyphernetes.svg",
-      },
       items: [
         {to: "/docs/mcp", label: "For agents", position: "left"},
         {to: "/playground", label: "Playground", position: "left"},
@@ -108,14 +104,15 @@ const config: Config = {
           items: [
             {label: "MCP setup", to: "/docs/mcp"},
             {label: "Snapshots", to: "/docs/offline"},
-            {label: "Agent comparison", to: "/docs/mcp#small-agent-comparison"},
+            {label: "Agent comparison", to: "/docs/mcp#agent-comparison"},
           ],
         },
         {
           title: "Investigate",
           items: [
             {label: "Trace a route", to: "/docs/trace"},
-            {label: "Save a runbook", to: "/docs/cli#save-a-runbook"},
+            {label: "Web client", to: "/docs/web-client"},
+            {label: "Saved queries", to: "/docs/web-client/runbooks"},
             {label: "Check a change", to: "/docs/checks"},
           ],
         },

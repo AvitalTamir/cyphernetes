@@ -430,6 +430,7 @@ func init() {
 			"volumes[].configMap.name", "volumes[].projected.sources[].configMap.name",
 			"containers[].envFrom[].configMapRef.name", "containers[].env[].valueFrom.configMapKeyRef.name",
 			"initContainers[].envFrom[].configMapRef.name", "initContainers[].env[].valueFrom.configMapKeyRef.name",
+			"ephemeralContainers[].envFrom[].configMapRef.name", "ephemeralContainers[].env[].valueFrom.configMapKeyRef.name",
 		} {
 			rule.MatchCriteria = append(rule.MatchCriteria, MatchCriterion{FieldA: spec + path, FieldB: "$.metadata.name", ComparisonType: ExactMatch})
 		}

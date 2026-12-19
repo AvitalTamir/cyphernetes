@@ -52,6 +52,8 @@ func TestRejectInvalidPaths(t *testing.T) {
 		}
 	}
 	for _, query := range []string{
+		"MATCH (s:Service)->(aggregate) RETURN COUNT{aggregate} AS neighbors",
+		"MATCH (s:Service)->(aggregate) RETURN aggregate.metadata.name, COUNT{s}",
 		"MATCH (s:Service) OPTIONAL MATCH (s) RETURN s",
 		"MATCH (s:Service) OPTIONAL MATCH (x)->(p:Pod) RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s:Service)->(p:Pod) RETURN p",
@@ -60,6 +62,7 @@ func TestRejectInvalidPaths(t *testing.T) {
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod)->(p:Pod) RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod), (x:Pod) RETURN p",
 		"MATCH (s:Service)->(x) OPTIONAL MATCH (s)->(p:Pod) RETURN p",
+		`MATCH (s:Service) WHERE p.metadata.name = "missing" OPTIONAL MATCH (s)->(p:Pod) RETURN s, p`,
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) WHERE p.spec.replicas = 1 RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) DELETE p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)-[*2]->(p:Pod) RETURN p",
