@@ -6,9 +6,6 @@ import (
 	"strings"
 
 	"github.com/avitaltamir/cyphernetes/pkg/core"
-	"github.com/avitaltamir/cyphernetes/pkg/provider"
-	"github.com/avitaltamir/cyphernetes/pkg/provider/apiserver"
-	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
 	"github.com/avitaltamir/cyphernetes/pkg/trace"
 	"github.com/spf13/cobra"
 )
@@ -21,28 +18,21 @@ func init() {
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 	}
-	file := cmd.Flags().StringP("file", "f", "", "Read local manifests, a directory, or - for stdin")
+	addWebFlags(cmd)
+	web := cmd.Flags().Bool("web", false, "Show the trace in the local web interface")
 	asJSON := cmd.Flags().Bool("json", false, "Print the graph, findings and query as JSON")
+	cmd.MarkFlagsMutuallyExclusive("web", "json")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if core.AllNamespaces || core.Namespace == "" {
 			return fmt.Errorf("trace requires one namespace (use -n instead of -A)")
 		}
 		core.CleanOutput = true
-		var p provider.Provider
-		var err error
-		if cmd.Flags().Changed("file") {
-			if *file == "" || core.KubeContext != "" {
-				return fmt.Errorf("--file requires a path or - and cannot be combined with --context")
-			}
-			p, err = manifest.Load(*file)
-		} else {
-			p, err = apiserver.NewAPIServerProviderWithOptions(&apiserver.APIServerProviderConfig{
-				QuietMode: true,
-				Context:   core.KubeContext,
-			})
-		}
+		p, err := readProvider(cmd)
 		if err != nil {
 			return err
+		}
+		if *web {
+			return serveWeb(cmd, p, args[0])
 		}
 		report, err := trace.Run(p, core.Namespace, args[0])
 		if err != nil {

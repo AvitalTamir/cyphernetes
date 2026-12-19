@@ -42,14 +42,39 @@ func (row matchRow) path() string {
 	return path.String()
 }
 
+func (q *QueryExecutor) validateMatchKinds(c *MatchClause) error {
+	kinds := make(map[string]string)
+	for _, node := range c.Nodes {
+		props := node.ResourceProperties
+		if first, ok := kinds[props.Name]; ok && first != props.Kind {
+			a, err := q.findGVR(first)
+			if err != nil {
+				return err
+			}
+			b, err := q.findGVR(props.Kind)
+			if err != nil {
+				return err
+			}
+			if a != b {
+				return fmt.Errorf("variable %q has conflicting kinds", props.Name)
+			}
+		}
+		kinds[props.Name] = props.Kind
+	}
+	return nil
+}
+
 func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
+	if err := q.validateMatchKinds(c); err != nil {
+		return err
+	}
 	state.matchNodes = c.Nodes
 	objects := make(map[Node]*binding)
 	visited := make(map[string]bool)
 	for _, pattern := range c.Nodes {
 		props := pattern.ResourceProperties
 		if props.Kind == "" {
-			kinds, err := FindPotentialKindsIntersection(c.Relationships, q.provider)
+			kinds, err := q.potentialKinds(c.Relationships)
 			if err != nil || len(kinds) != 1 {
 				return fmt.Errorf("unable to determine kind for node %q", props.Name)
 			}
@@ -131,9 +156,18 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 				key := link.nodes[anchor]
 				byAnchor[key] = append(byAnchor[key], link)
 			}
+			// The last join can fill an unordered page without materializing every path.
+			limit := -1
+			if len(pending) == 0 && len(c.Optional) == 0 {
+				limit = pathPageSize(state.pathPage)
+			}
 			var joined []matchRow
+		join:
 			for _, row := range rows {
 				for _, link := range byAnchor[row.nodes[anchor]] {
+					if len(joined) == limit {
+						break join
+					}
 					if visited[l] && row.nodes[l] != link.nodes[l] || visited[r] && row.nodes[r] != link.nodes[r] {
 						continue
 					}
@@ -214,6 +248,31 @@ func (q *QueryExecutor) optionalMatch(c *MatchClause, state *executionState) err
 	}
 	state.rows = joined
 	return nil
+}
+
+func originalVariable(id string) string {
+	if i := strings.LastIndex(id, "__exp__"); i >= 0 {
+		return id[:i]
+	}
+	return id
+}
+
+// Share one binding per resource across kindless branches so projection,
+// aggregates and pagination all see the same resources.
+func (s *executionState) mergeBranches(patterns []*NodePattern) {
+	bindings := make(map[Node]*binding)
+	for i, row := range s.rows {
+		s.rows[i].nodes = make(map[string]*binding, len(row.nodes))
+		for id, b := range row.nodes {
+			node := b.Node
+			node.Id = originalVariable(id)
+			if bindings[node] == nil {
+				bindings[node] = &binding{Node: node, resource: b.resource, index: -1}
+			}
+			s.rows[i].nodes[node.Id] = bindings[node]
+		}
+	}
+	s.project(patterns)
 }
 
 func (s *executionState) page(c *ReturnClause, result *QueryResult, ids []string) {

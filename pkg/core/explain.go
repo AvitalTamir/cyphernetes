@@ -60,9 +60,6 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	if expanded != nil {
-		ast = expanded
-	}
 	if len(ast.Clauses) != 2 {
 		return Plan{}, fmt.Errorf("expected MATCH and RETURN")
 	}
@@ -71,11 +68,20 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 	if !ok || !hasReturn {
 		return Plan{}, fmt.Errorf("expected MATCH and RETURN")
 	}
+	pattern := match
+	if expanded != nil {
+		pattern = expanded.Clauses[0].(*MatchClause)
+	}
 
 	nodes := make(map[string]PlannedNode)
-	first, err := q.planPattern("MATCH", match.Nodes, match.Relationships, nodes)
+	first, err := q.planPattern("MATCH", pattern.Nodes, pattern.Relationships, nodes, expanded != nil)
 	if err != nil {
 		return Plan{}, err
+	}
+	if expanded != nil {
+		for _, node := range first.Nodes {
+			nodes[node.Variable] = node
+		}
 	}
 	plan := Plan{Steps: []PlanStep{first}}
 	checkVariable := func(path string) error {
@@ -91,7 +97,7 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 			if sub.IsNegated {
 				step.Clause = "WHERE NOT"
 			}
-			step, err = q.planPattern(step.Clause, sub.Nodes, sub.Relationships, maps.Clone(nodes))
+			step, err = q.planPattern(step.Clause, sub.Nodes, sub.Relationships, maps.Clone(nodes), false)
 			if err != nil {
 				return Plan{}, err
 			}
@@ -108,7 +114,7 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 		plan.Steps = append(plan.Steps, step)
 	}
 	for _, extra := range match.Optional {
-		step, err := q.planPattern("OPTIONAL MATCH", extra.Nodes, extra.Relationships, nodes)
+		step, err := q.planPattern("OPTIONAL MATCH", extra.Nodes, extra.Relationships, nodes, false)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -130,7 +136,7 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 	return plan, nil
 }
 
-func (q *QueryExecutor) planPattern(clause string, nodes []*NodePattern, rels []*Relationship, known map[string]PlannedNode) (PlanStep, error) {
+func (q *QueryExecutor) planPattern(clause string, nodes []*NodePattern, rels []*Relationship, known map[string]PlannedNode, expanded bool) (PlanStep, error) {
 	step := PlanStep{Clause: clause}
 	for _, n := range nodes {
 		props := n.ResourceProperties
@@ -142,7 +148,10 @@ func (q *QueryExecutor) planPattern(clause string, nodes []*NodePattern, rels []
 		if err != nil {
 			return PlanStep{}, err
 		}
-		node := PlannedNode{Variable: props.Name, Resource: gvr.Resource, APIVersion: gvr.GroupVersion().String(), Selectors: selectors}
+		node := PlannedNode{Variable: props.Name, Resource: ruleResource(gvr), APIVersion: gvr.GroupVersion().String(), Selectors: selectors}
+		if expanded {
+			node.Variable = originalVariable(node.Variable)
+		}
 		if previous, found := known[props.Name]; found {
 			if previous.Resource != node.Resource || previous.APIVersion != node.APIVersion {
 				return PlanStep{}, fmt.Errorf("variable %q has conflicting kinds", props.Name)
@@ -204,17 +213,40 @@ func (q *QueryExecutor) Describe(kind string) (KindDescription, error) {
 	}
 	slices.Sort(d.Fields)
 	d.Fields = slices.Compact(d.Fields)
-	for _, rule := range GetRelationshipRules() {
-		other := rule.KindA
-		if rule.KindA == gvr.Resource {
-			other = rule.KindB
-		} else if rule.KindB != gvr.Resource {
-			continue
-		}
-		if _, err := q.findGVR(other); err != nil && other != "*" {
-			continue
-		}
+	q.eachRelationship(ruleResource(gvr), func(rule RelationshipRule, _ string) {
 		d.Relationships = append(d.Relationships, plannedRelationship(rule, rule.KindA, rule.KindB))
-	}
+	})
 	return d, nil
+}
+
+// RelatedKinds lists known neighbors for graph expansion without full discovery.
+func (q *QueryExecutor) RelatedKinds(kind string) ([]string, error) {
+	gvr, err := q.findGVR(kind)
+	if err != nil {
+		return nil, err
+	}
+	kinds := []string{}
+	q.eachRelationship(ruleResource(gvr), func(_ RelationshipRule, other string) {
+		if other != "*" {
+			kinds = append(kinds, other)
+		}
+	})
+	slices.Sort(kinds)
+	return slices.Compact(kinds), nil
+}
+
+func (q *QueryExecutor) eachRelationship(resource string, visit func(RelationshipRule, string)) {
+	for _, rule := range q.knownRules() {
+		other := rule.KindA
+		if rule.KindA == resource {
+			other = rule.KindB
+		} else if rule.KindB != resource {
+			continue
+		}
+		if other == "*" {
+			visit(rule, other)
+		} else if gvr, err := q.findGVR(other); err == nil {
+			visit(rule, ruleResource(gvr))
+		}
+	}
 }

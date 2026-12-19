@@ -125,4 +125,50 @@ describe('ResultsDisplay', () => {
       expect(content.textContent).toContain('API_KEY');
     });
   });
-}); 
+});
+describe('Result views', () => {
+  const findings = [
+    { status: 'ok', resource: 'Ingress/shop/web', message: '/checkout references Service checkout' },
+    { status: 'warning', resource: 'Pod/shop/checkout', message: 'Readiness probe failed with statuscode: 503' },
+    { status: 'unknown', resource: 'Service/shop/checkout', message: 'Could not read EndpointSlice' },
+  ];
+
+  it('keeps resource names and messages together while searching trace findings', () => {
+    render(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null} darkTheme />);
+    expect(screen.getByRole('tab', { name: 'Trace checks', selected: true })).toBeInTheDocument();
+    for (const f of findings) {
+      expect(screen.getByRole('img', { name: f.status })).toBeInTheDocument();
+      expect(screen.getByText(f.message)).toBeInTheDocument();
+    }
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: '503' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Pod/shop/checkout')).toBeInTheDocument();
+    expect(screen.getByText(findings[1].message)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'UNKNOWN' } });
+    expect(screen.getByText(findings[2].message)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'absent' } });
+    expect(screen.getByText('No matching results')).toBeInTheDocument();
+  });
+
+  it('switches between findings and source with the mouse or keyboard', () => {
+    render(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null} darkTheme={false} />);
+    const yaml = screen.getByRole('tab', { name: 'YAML' });
+    fireEvent.click(yaml);
+    expect(screen.getByRole('code').textContent).toContain('status: warning');
+    fireEvent.keyDown(yaml, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'JSON', selected: true })).toHaveFocus();
+    expect(JSON.parse(screen.getByRole('code').textContent!)).toEqual({ findings });
+  });
+
+  it('only offers managed fields for resource data with filter controls', () => {
+    const onFilterChange = vi.fn();
+    const view = render(<ResultsDisplay result='{"p":[{"metadata":{"name":"shop"}}]}' error={null}
+      darkTheme={false} filterManagedFields onFilterChange={onFilterChange} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide managed fields' }));
+    expect(onFilterChange).toHaveBeenCalledWith(false);
+    view.rerender(<ResultsDisplay trace result={JSON.stringify({ findings })} error={null}
+      darkTheme={false} filterManagedFields onFilterChange={onFilterChange} />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});

@@ -4,64 +4,44 @@ sidebar_position: 4
 
 # CLI
 
-> Note: Dry Run mode is available for all CLI commands.
+## Query
 
-  The `-d, --dry-run` flag can be used with any CLI command to enable dry run mode.
-  When dry run mode is enabled, Cyphernetes will print the actions it would take without actually performing them.
+### Running one query
 
-  ```bash
-  cyphernetes --dry-run query 'CREATE (d:Deployment {name: "nginx"})'
-  cyphernetes --dry-run shell
-  cyphernetes --dry-run web
-  ```
+Find the Pods selected by each Service in `production`.
 
-> Note: Selecting a Kubernetes context.
+```bash
+cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.metadata.name, p.metadata.name'
+```
 
-  By default Cyphernetes uses your kubeconfig's current context. The global
-  `--context` flag lets you target a different context per invocation, just like
-  `kubectl --context`. It works with every command (`query`, `shell`, `web`,
-  `operator`) and respects the `KUBECONFIG` environment variable.
+By default, `query` prints the fields in `RETURN` as JSON. Add `--graph` to get both `Data` and `Graph`. Follow `Graph.Edges` to pair each Service with its Pods. A Service that selects several Pods can appear just once in `Data`.
 
-  ```bash
-  cyphernetes --context staging query 'MATCH (p:Pod) RETURN p.metadata.name'
-  cyphernetes --context staging shell
-  ```
+Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Custom kinds include their API group, as in `Policy.foo.example/default/gate`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
 
-  **Which context is used** — Cyphernetes picks the first that applies:
+- `--format yaml` prints YAML with lowercase graph keys.
+- `-r` or `--raw-output` disables JSON highlighting. Piped JSON is already uncolored.
+- A successful write without `RETURN` prints `{}`. A comments-only query prints nothing. Errors go to stderr and produce a nonzero exit code.
 
-  1. The context named by `--context`, read from your kubeconfig. Setting this
-     flag always uses the kubeconfig, even when running inside a Pod.
-  2. In-cluster config, when running inside a Pod and `--context` is not set.
-  3. The kubeconfig's `current-context`, when neither of the above applies.
+The `kubectl cypher` plugin accepts the same query and flags. To use local manifests, see [offline queries and snapshots](./offline.md).
 
-  Cyphernetes reads your kubeconfig from `$KUBECONFIG` if that variable is set,
-  and otherwise from `~/.kube/config` — the same as `kubectl`.
+### Choose a cluster
 
-  This is independent of the in-query `IN` multi-context syntax
-  (e.g. `IN prod, staging MATCH (p:Pod) RETURN p.metadata.name`); an explicit
-  `IN` clause overrides `--context` for that query.
+```bash
+cyphernetes --context staging query -n shop 'MATCH (p:Pod) RETURN p.metadata.name'
+cyphernetes --context staging shell
+```
 
-## Startup and discovery
+`--context` selects a context from `$KUBECONFIG` or `~/.kube/config`. Without it, live queries try in-cluster credentials first, then the current kubeconfig context. An `IN` clause names the contexts for that query, overriding `--context`.
 
-Live commands first ask Kubernetes which resource kinds and API versions are available. Starting the shell or web client, listing Pods and following a built-in relationship such as Service → Pod make no OpenAPI requests. Custom rules in `~/.cyphernetes/relationships.yaml` are available immediately.
+Live `query` defaults to the `default` namespace. Use `-n NAME` for one namespace or `-A` for all namespaces.
 
-- Field completion loads the OpenAPI v3 document for the selected kind’s group and version.
-- For a typed relationship without a built-in or user-defined rule, Cyphernetes inspects the two endpoint groups for reference fields. Explicit rules take precedence over inferred fields.
-- A pattern that omits a resource kind can have a match in any group. Kindless expansion, relationship creation and the shell’s full rule commands can load all groups.
+### Preview a write
 
-Successful schema reads are cached in memory by provider and API version. The cache stores field paths, with no resource data or on-disk files. A fresh process discovers the cluster again. Restart a long-lived client after a CRD schema change.
+```bash
+cyphernetes --dry-run query -n shop 'MATCH (d:Deployment {name: "catalog"}) SET d.spec.replicas = 3'
+```
 
-### Measure startup
-
-Build a binary from each revision and run `python3 examples/benchmark/startup.py /path/to/before /path/to/after` from the repository root on a POSIX system. The benchmark starts a loopback API and uses an isolated kubeconfig. It checks query results and waits for the first interactive prompt.
-
-| Case | Previous median | Lazy median | OpenAPI requests | All requests |
-| --- | ---: | ---: | ---: | ---: |
-| Pod lookup | 131 ms | 53 ms | 26 → 0 | 55 → 28 |
-| Service → Pod | 156 ms | 63 ms | 26 → 0 | 57 → 29 |
-| First shell prompt | 130 ms | 46 ms | 26 → 0 | 80 → 27 |
-
-These are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Real times depend on discovery support, cluster size and latency.
+`--dry-run` sends `CREATE`, `SET` and `DELETE` requests to the Kubernetes API for validation without persisting changes. You still need permission to perform the write. You can also start `shell` or `web` with `--dry-run`.
 
 ## Explain a query
 
@@ -70,199 +50,114 @@ cyphernetes query -f docs/static/playground/shop.yaml \
   'EXPLAIN MATCH (s:Service)->(d:Deployment) RETURN d.metadata.name'
 ```
 
-The plan shows exactly which fields connect the two kinds. Use `--graph` on the query without `EXPLAIN` to inspect matched resources and evidence. The interactive shell also accepts `EXPLAIN`.
-
-## Watch a query
-
-```bash
-cyphernetes query -n production --interval 5s --graph '
-  WATCH MATCH (s:Service {name: "checkout"})
-  OPTIONAL MATCH (s)->(p:Pod)
-  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
-```
-
-The CLI prints one JSON line immediately and another whenever the result changes. It polls every two seconds by default. A change that begins and ends between polls can be missed. Use Ctrl+C to stop. The kubectl plugin accepts the same query and flags.
-
-With `-f PATH`, each poll reads the file or directory again. Use a file path for repeated reads. Watching stdin, mutations or context switches is rejected. Use the default JSON format for a watch.
+`EXPLAIN` shows the plan without listing resources. Here the Deployment's Pod template labels must contain every entry in the Service selector. To see which objects match, remove `EXPLAIN` and pass `--graph`. The shell also accepts `EXPLAIN`.
 
 ## Trace an Ingress or Service
 
-Run `cyphernetes trace ingress/shop -n production` or start at `service/checkout`. Use `--json` for findings, the graph and a follow-up query. Use `-f PATH` to read saved objects. See [Trace a broken route](./trace.md).
+[Trace a broken route](./trace.md) with `cyphernetes trace ingress/shop -n production`. Use `--json` for findings, the graph and a follow-up query.
 
 ## Compare manifests and enforce rules
 
-Use `cyphernetes diff BEFORE AFTER [--json]` for resource and relationship changes. Run `cyphernetes check PATH [--rules DIR] [--base BEFORE]` to fail a build on unexpected paths. See [checks and GitHub Actions](./checks.md).
+`cyphernetes diff BEFORE AFTER` lists resource and relationship changes. `cyphernetes check PATH` tests saved queries against manifests. See [checks and GitHub Actions](./checks.md).
 
 ## Connect an MCP client
 
-`cyphernetes mcp` serves read-only tools over stdio. Use `-f PATH` for local files or select a live namespace with `-n`. See [MCP setup and limits](./mcp.md).
-
-## Running one query
-
-```bash
-cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.metadata.name, p.metadata.name'
-```
-
-By default, `query` prints just the projected data. Add `--graph` to return a JSON object with `Data` and `Graph`. Each edge has a `From`, `To` and `Type`. Resource keys include kind, namespace and name, for example `Pod/production/web-1`. Cluster-scoped objects omit namespace. Queries using `IN` prefix keys with the context name. To tell same-named rows apart in the data panel, return `metadata.namespace` too.
-
-Use `--format yaml` for YAML (lowercase keys) or `--raw-output` to turn off terminal highlighting. Piped JSON has no colors. A successful write without a return clause prints `{}`. A comments-only query produces no output. Invalid queries and execution errors go to stderr with a nonzero exit code. These options also work with `kubectl cypher`.
-
-See [offline queries and snapshots](./offline.md) for `query --file` and `snapshot`.
+`cyphernetes mcp` serves [read-only tools](./mcp.md) over standard input and output. Use `-f PATH` for local files or `-n NAME` for a live namespace.
 
 ## Shell
 
-Cyphernetes comes with a shell that lets you interactively query the Kubernetes API using Cyphernetes.
+Run `cyphernetes shell` with a configured kubeconfig context. Press Tab to complete keywords, resource kinds and field paths. End each query with a semicolon in multiline mode, the default. Shell commands run immediately.
 
-To start the shell, run:
-
-```bash
-cyphernetes shell
-```
-
-The shell supports syntax highlighting, autocompletion, and history.
-Use tab to autocomplete keywords, labels, and jsonPaths.
-
-By default the shell works in multiline mode, which means your query will be executed when you type a semicolon (`;`).
-You can toggle multiline mode by typing `\m` in the shell.
-
-At any time, you can type `exit` to exit the shell, or `help` to get a list of available commands.
-
-Available shell commands:
-
-* `help` - Display help and documentation.
-* `exit` - Exit the shell.
-* `\n <namespace>|all` - Set the namespace context for the shell to either `<namespace>` or all namespaces.
-* `\m` - Toggle multiline mode (execute query on ';').
-* `\v` - Toggle Vi keybindings.
-* `\g` - Toggle graph mode (print graph as ASCII art).
-* `\gl` - Toggle graph layout (Left to Right or Top to Bottom).
-* `\d` - Print debug information.
-* `\q` - Toggle printing query execution time.
-* `\r` - Toggle raw output (disable colorized JSON).
-* `\cc` - Clear the cache.
-* `\pc` - Print the cache.
-* `\lm` - List available macros.
-* `:macro_name [args]` - Execute a macro.
+| Command | Action |
+| --- | --- |
+| `\n shop` or `\n all` | Switch to the `shop` namespace or all namespaces |
+| `\m` | Toggle multiline mode |
+| `\v` | Toggle Vi keybindings |
+| `\dr` | Toggle dry-run mode |
+| `\q` | Toggle query timing |
+| `\r` | Toggle raw JSON |
+| `\d` | Toggle debug output |
+| `\rr` | List relationship rules |
+| `\rl SERVICE_EXPOSE_POD` | Show one rule |
+| `help` | Show shell help |
+| `exit` or Ctrl+D | Exit |
 
 ### Graphs
 
-The shell renders edges locally as ASCII. Resource names stay on your machine.
-To toggle printing the graph, use the `\g` command.
-To change the graph layout, use the `\gl` command.
+Use `\g` to toggle local ASCII graphs. Use `\gl` to switch between horizontal and vertical layouts.
 
 ### Macros
 
-Cyphernetes comes with a set of default macros that can be used to query the Kubernetes API.
+Run `\lm` to list macros. Type `:getpo` to list Pods. To define your own macro, add a name, any arguments and a query to `~/.cyphernetes/macros`.
 
-There are many built-in macros for performing common tasks such as listing pods, services, deployments, etc. as well as for performing common tasks such as exposing a deployment as a service.
-
-You can list available macros by running `\lm` in the shell.
-
-You can use a macro by running `:<macro-name>` in the shell:
-
-```graphql
-> :getpo
-
-{
-  "pods": [
-    {
-      "Age": "2024-08-06T21:29:05Z",
-      "IP": "10.244.0.5",
-      "Name": "nginx-bf5d5cf98-m69mz",
-      "Node": "kind-control-plane",
-      "Status": "Running"
-    }
-  ]
-}
-
-Macro executed in 14.971875ms
-```
-
-User macros are defined in the `~/.cyphernetes/macros` file.
-Macros are defined using the following syntax:
-
-```
-:macro <name> [<args>] [// description]
-MATCH (p:Pods) RETURN p.metadata.name;
-
-// Multi-line queries are supported
-:macro my-macro // Return all pod names
-MATCH (p:Pods)
+```text
+:backends service
+MATCH (s:Service {name: "$service"})->(p:Pod)
 RETURN p.metadata.name;
 ```
 
-----
-
-## Query
-
-The `query` command lets you run a single Cyphernetes query from the command line.
-Available flags:
-
-* `-r, --raw-output` - Disable colorized JSON output.
-
-```bash
-cyphernetes query 'MATCH (d:Deployment {name: "nginx"}) RETURN d'
-```
+Restart the shell and run `:backends checkout` to list the Pods selected by the `checkout` Service.
 
 ## Web
 
-The `web` command starts a web server that lets you interact with Cyphernetes using a web interface.
-
-To start the web server, run:
-
 ```bash
-cyphernetes web
+cyphernetes web -f examples/trace/shop.yaml -n production
+cyphernetes web --context staging -n shop --dry-run
+cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-You can then visit `http://localhost:8080` in your browser to interact with Cyphernetes.
+Open the printed address. File and trace sessions are read-only. Live `web` sessions can write to the cluster. See [Start and run queries](./web-client/queries.md), [Investigate a route](./web-client/relationships.md) and [Saved queries and history](./web-client/runbooks.md).
 
 ## Custom Relationships
 
-Cyphernetes allows defining custom relationships between Kubernetes resources in a `~/.cyphernetes/relationships.yaml` file. This is useful when working with custom resources or when you want to define relationships that aren't built into Cyphernetes.
-
-Example relationships.yaml:
+If your ConfigMaps carry a `service` label naming a Service, add this rule to `~/.cyphernetes/relationships.yaml`.
 
 ```yaml
 relationships:
-  - kindA: applications.argoproj.io
+  - kindA: configmaps
     kindB: services
-    relationship: ARGOAPP_SYNC_SERVICE
+    relationship: CONFIGMAP_FOR_SERVICE
     matchCriteria:
-      - fieldA: "$.spec.source.targetRevision"
-        fieldB: "$.metadata.labels.targetRevision"
-        comparisonType: ExactMatch
-      - fieldA: "$.spec.project"
-        fieldB: "$.metadata.labels.project" 
-        comparisonType: ExactMatch
-
-  - kindA: pods
-    kindB: deployments
-    relationship: DEPLOYMENT_OWN_POD
-    matchCriteria:
-      - fieldA: "$.metadata.name"
+      - fieldA: "$.metadata.labels.service"
         fieldB: "$.metadata.name"
-        comparisonType: StringContains
+        comparisonType: ExactMatch
 ```
 
-The relationships.yaml file supports the following fields:
-
-- `kindA`, `kindB`: The Kubernetes resource kinds to relate (use plural form, e.g. "deployments" not "Deployment")
-- `relationship`: A unique identifier for this relationship type (conventionally UPPERCASE)
-- `matchCriteria`: Alternative ways to establish a relationship. The first matching criterion wins
-  - `fieldA`: JSONPath to field in kindA resource
-  - `fieldB`: JSONPath to field in kindB resource  
-  - `comparisonType`: One of:
-    - `ExactMatch`: Values must match exactly
-    - `ContainsAll`: All key-value pairs in fieldB must exist in fieldA
-    - `StringContains`: The value in fieldA contains the value in fieldB as a substring
-  - `defaultProps`: Optional default values to use when creating resources
-    - `fieldA`: JSONPath to field in kindA
-    - `fieldB`: JSONPath to field in kindB  
-    - `default`: Default value if field is not specified
-
-Custom relationships are loaded on startup and can be used just like built-in relationships in queries:
+Restart the shell and run this query to find ConfigMaps labeled with the name of a Service in the same namespace.
 
 ```graphql
-MATCH (d:Deployment)->(p:Pod)
-RETURN d.metadata.name, p.metadata.name
+MATCH (c:ConfigMap)->(s:Service)
+RETURN c.metadata.name, s.metadata.name
 ```
+
+Use plural resource names for `kindA` and `kindB` and give each relationship a unique name. Each entry in `matchCriteria` compares two JSONPaths. The first matching criterion wins.
+
+| Comparison | Match |
+| --- | --- |
+| `ExactMatch` | A value from `fieldA` equals `fieldB` |
+| `ContainsAll` | The map in `fieldA` contains every entry of the nonempty map in `fieldB` |
+| `StringContains` | The text in `fieldA` contains `fieldB` as a substring |
+
+For `CREATE`, a criterion can include `defaultProps`, a list of `fieldA` and `fieldB` paths with a `default` value.
+
+## Startup and discovery
+
+Live commands ask Kubernetes which kinds and API versions are available. The first shell prompt, the web client startup, a Pod lookup and a built-in relationship such as Service → Pod require no OpenAPI requests.
+
+- Field completion loads the OpenAPI v3 document for the selected API group and version.
+- If a typed pair has no built-in or user-defined rule, Cyphernetes checks both endpoint groups for reference fields.
+- Omitting a kind, creating a relationship or listing shell rules can load all groups.
+
+Each provider caches field paths in memory by API group and version. The cache contains no resource data and ends with the process. Restart long-lived clients after a CRD schema change.
+
+### Measure startup
+
+Build binaries before and after the discovery change. From the repository root on a POSIX system, run `python3 examples/benchmark/startup.py /path/to/before /path/to/after`. It uses a local test API and an isolated kubeconfig, checks query results and waits for the first interactive prompt.
+
+| Case | Before | On demand | OpenAPI requests | All requests |
+| --- | ---: | ---: | ---: | ---: |
+| Pod lookup | 132 ms | 55 ms | 26 → 0 | 55 → 28 |
+| Service → Pod | 157 ms | 60 ms | 26 → 0 | 57 → 29 |
+| First shell prompt | 127 ms | 50 ms | 26 → 0 | 80 → 27 |
+
+The times are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Cluster size, API latency and discovery support affect live results.
