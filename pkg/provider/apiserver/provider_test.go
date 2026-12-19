@@ -118,6 +118,13 @@ func (c *schemaClient) ServerPreferredResources() ([]*metav1.APIResourceList, er
 	return []*metav1.APIResourceList{
 		{GroupVersion: "v1", APIResources: []metav1.APIResource{
 			{Name: "pods", Kind: "Pod", Namespaced: true}, {Name: "nodes", Kind: "Node"},
+			{Name: "events", Kind: "Event", Namespaced: true},
+		}},
+		{GroupVersion: "events.k8s.io/v1", APIResources: []metav1.APIResource{
+			{Name: "events", Kind: "Event", Namespaced: true},
+		}},
+		{GroupVersion: "metrics.k8s.io/v1beta1", APIResources: []metav1.APIResource{
+			{Name: "pods", Kind: "PodMetrics", Namespaced: true},
 		}},
 		{GroupVersion: "apps/v1", APIResources: []metav1.APIResource{
 			{Name: "deployments", Kind: "Deployment", Namespaced: true, ShortNames: []string{"deploy"}},
@@ -171,7 +178,10 @@ func TestPreferredResourceScope(t *testing.T) {
 	if err := p.initGVRCache(); err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string]bool{"Pod": true, "Node": false, "Deployment": true} {
+	if gvr, err := p.FindGVR("core.events"); err != nil || gvr.Group != "" || gvr.Resource != "events" {
+		t.Fatalf("expected core events, got %v: %v", gvr, err)
+	}
+	for kind, want := range map[string]bool{"core.Pod": true, "Node": false, "Deployment": true, "Deployment.apps": true} {
 		gvr, err := p.FindGVR(kind)
 		if err != nil {
 			t.Fatal(err)

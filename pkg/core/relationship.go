@@ -59,26 +59,35 @@ func matchRelationshipPairs(resourcesA, resourcesB []map[string]interface{}, rul
 	var pairs []relationshipPair
 	for _, source := range a {
 		for _, target := range b {
-			for i, criterion := range rule.MatchCriteria {
-				if !matchRelationshipFields(source, target, criterion, i) {
-					continue
-				}
-				pair := relationshipPair{Left: source.object, Right: target.object, Criterion: criterion}
-				if direction == Left {
-					pair.Left, pair.Right = pair.Right, pair.Left
-					pair.Reversed = true
-				}
+			if pair, ok := matchPair(source, target, rule, direction == Left); ok {
 				pairs = append(pairs, pair)
-				break
 			}
 		}
 	}
 	return pairs
 }
 
+func matchPair(a, b relationshipResource, rule RelationshipRule, reversed bool) (relationshipPair, bool) {
+	for i, criterion := range rule.MatchCriteria {
+		if matchRelationshipFields(a, b, criterion, i) {
+			if reversed {
+				a, b = b, a
+			}
+			return relationshipPair{Left: a.object, Right: b.object, Criterion: criterion, Reversed: reversed}, true
+		}
+	}
+	return relationshipPair{}, false
+}
+
 func InitializeRelationships(specs map[string][]string, p provider.Provider) {
 	loadUserRules(p)
-	indexRelationships(specs, p, GetRelationshipRules())
+	rules, kinds := indexRelationships(specs, p, GetRelationshipRules())
+	relationshipsMutex.Lock()
+	relationshipRules = rules
+	relationshipsMutex.Unlock()
+	potentialKindsMutex.Lock()
+	potentialKindsCache = kinds
+	potentialKindsMutex.Unlock()
 }
 
 func loadUserRules(p provider.Provider) {
@@ -93,7 +102,7 @@ func loadUserRules(p provider.Provider) {
 
 // Only a kindless query or an explicit request for all rules needs the full
 // index. Build it off to the side so readers never see a partial rule set.
-func indexRelationships(specs map[string][]string, p provider.Provider, base []RelationshipRule) []RelationshipRule {
+func indexRelationships(specs map[string][]string, p provider.Provider, base []RelationshipRule) ([]RelationshipRule, map[string][]string) {
 	rules := inferRelationships(specs, p, base)
 	kinds := make(map[string][]string)
 	for _, rule := range rules {
@@ -113,13 +122,25 @@ func indexRelationships(specs map[string][]string, p provider.Provider, base []R
 		slices.Sort(list)
 		kinds[kind] = slices.Compact(list)
 	}
-	relationshipsMutex.Lock()
-	relationshipRules = rules
-	relationshipsMutex.Unlock()
-	potentialKindsMutex.Lock()
-	potentialKindsCache = kinds
-	potentialKindsMutex.Unlock()
-	return rules
+	return rules, kinds
+}
+
+// A CRD can reuse a built-in Kind or plural. Keep its API group in
+// graph keys and rule lookups so it never inherits the built-in edges.
+var builtinGroups = func() map[string]string {
+	groups := make(map[string]string)
+	for key, plural := range builtinKinds {
+		kind, group, _ := strings.Cut(key, ".")
+		groups[kind], groups[plural] = group, group
+	}
+	return groups
+}()
+
+func ruleResource(gvr schema.GroupVersionResource) string {
+	if group, ok := builtinGroups[gvr.Resource]; ok && group != gvr.Group {
+		return qualifiedResource(gvr)
+	}
+	return gvr.Resource
 }
 
 func qualifiedResource(gvr schema.GroupVersionResource) string {
@@ -144,8 +165,8 @@ func inferRelationships(specs map[string][]string, p provider.Provider, base []R
 			return v
 		}
 		gvr, _ := tryResolveGVR(p, kind)
-		resolved[kind] = gvr.Resource
-		return gvr.Resource
+		resolved[kind] = ruleResource(gvr)
+		return resolved[kind]
 	}
 	for schemaName, fields := range specs {
 		kind := extractKindFromSchemaName(schemaName)
@@ -422,14 +443,14 @@ func (q *QueryExecutor) matchRelationship(rel *Relationship, state *executionSta
 	if err != nil {
 		return nil, "", err
 	}
-	rule, err := q.relationshipRule(a.Resource, b.Resource)
+	rule, err := q.relationshipRule(ruleResource(a), ruleResource(b))
 	if err != nil {
 		return nil, "", err
 	}
 
 	l, _ := state.getResources(left.Name)
 	r, _ := state.getResources(right.Name)
-	if rule.KindA == b.Resource {
+	if rule.KindA == ruleResource(b) {
 		return matchRelationshipPairs(r, l, rule, Left), rule.Relationship, nil
 	}
 	return matchRelationshipPairs(l, r, rule, Right), rule.Relationship, nil

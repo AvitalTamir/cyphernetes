@@ -111,7 +111,7 @@ items:
 - apiVersion: discovery.k8s.io/v1
   kind: EndpointSlice
   metadata: {name: outside, labels: {kubernetes.io/service-name: external}}
-  endpoints: [{conditions: {ready: true}}]
+  endpoints: [{conditions: {ready: true}, targetRef: {kind: Pod, name: web, uid: current}}]
 - apiVersion: discovery.k8s.io/v1
   kind: EndpointSlice
   metadata: {name: inside, labels: {kubernetes.io/service-name: api}}
@@ -143,6 +143,11 @@ items:
 	assertFinding(t, r, "EndpointSlice/default/inside", "unknown", "1 unknown")
 	assertFinding(t, r, "Service/default/old", "warning", "no Pods")
 	assertFinding(t, r, "Pod/default/web", "ok", "Ready=True")
+	if !slices.ContainsFunc(r.Graph.Edges, func(e core.Edge) bool {
+		return e.From == "EndpointSlice/default/outside" && e.To == "Pod/default/web"
+	}) {
+		t.Fatal("missing endpoint link to a Pod selected by a later backend")
+	}
 	if reader.podReads != 2 || slices.ContainsFunc(r.Graph.Nodes, func(n core.Node) bool { return n.Kind == "Event" }) {
 		t.Fatal("unexpected duplicate or unscoped reads, or stale event")
 	}
