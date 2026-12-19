@@ -15,6 +15,7 @@ type executionState struct {
 	namespace   string
 	dryRun      bool
 	evidence    bool
+	optional    bool
 	rows        []matchRow
 }
 
@@ -150,6 +151,8 @@ func cloneRelationship(rel *Relationship, nodesByName map[string]*NodePattern) *
 	return &Relationship{
 		ResourceProperties: cloneResourceProperties(rel.ResourceProperties),
 		Direction:          rel.Direction,
+		MinHops:            rel.MinHops,
+		MaxHops:            rel.MaxHops,
 		LeftNode:           left,
 		RightNode:          right,
 	}

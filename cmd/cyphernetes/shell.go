@@ -172,7 +172,7 @@ type syntaxHighlighter struct {
 }
 
 var (
-	keywordsRegex   = regexp.MustCompile(`(?i)\b(match|where|set|delete|create|sum|count|contains|as|in|not|and|return)\b`)
+	keywordsRegex   = regexp.MustCompile(`(?i)\b(explain|match|where|set|delete|create|sum|count|contains|as|in|not|and|return)\b`)
 	identifierRegex = regexp.MustCompile(`\(([^:)]*?)(?::([^)]+))?\)`)
 	propertiesRegex = regexp.MustCompile(`{([^{}]+)}`)
 	jsonPathRegex   = regexp.MustCompile(`\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+)\b`)
@@ -645,24 +645,39 @@ func runShell() {
 
 func processQuery(query string) (string, core.Graph, error) {
 	startTime := time.Now()
-	ast, err := core.ParseQuery(strings.TrimSuffix(query, ";"))
+	mode, query := core.SplitMode(query)
+	if mode == "WATCH" {
+		return "", core.Graph{}, fmt.Errorf("run WATCH in a terminal with cyphernetes query 'WATCH MATCH (p:Pod) RETURN p.metadata.name'")
+	}
+	parse := core.ParseQuery
+	if mode == "EXPLAIN" {
+		parse = core.ParseReadOnly
+	}
+	ast, err := parse(strings.TrimSuffix(query, ";"))
 	if err != nil {
 		return "", core.Graph{}, fmt.Errorf("error parsing query >> %w", err)
 	}
-	results, err := executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
+	var data any
+	var results core.QueryResult
+	if mode == "EXPLAIN" {
+		data, err = executor.Explain(ast)
+	} else {
+		results, err = executor.Execute(ast, core.Namespace, core.WithDryRun(DryRun))
+		data = results.Data
+	}
 	if err != nil {
 		return "", core.Graph{}, fmt.Errorf("error executing query >> %w", err)
 	}
 	execTime = time.Since(startTime)
-	if len(results.Data) == 0 {
+	if mode == "" && len(results.Data) == 0 {
 		return "{}", results.Graph, nil
 	}
 
 	var output []byte
 	if core.OutputFormat == "yaml" {
-		output, err = yaml.Marshal(results.Data)
+		output, err = yaml.Marshal(data)
 	} else {
-		output, err = json.MarshalIndent(results.Data, "", "  ")
+		output, err = json.MarshalIndent(data, "", "  ")
 		if err == nil && !returnRawJsonOutput {
 			output = []byte(formatJson(string(output)))
 		}
@@ -870,7 +885,7 @@ func printHelp() {
 		formatCmd("\\rl, \\relationship-rule <rule-name>", "Describe relationship rule"),
 
 		formatSection("\nQuery syntax:"),
-		wrapInColor("  MATCH (n:Pod) RETURN n;", descColor),
+		wrapInColor("  EXPLAIN MATCH (n:Pod) RETURN n;", descColor),
 		wrapInColor("  MATCH (n:Pod)->(s:Service) RETURN n.metadata.name, s.metadata.name;", descColor),
 
 		formatSection("\nMacros:"),

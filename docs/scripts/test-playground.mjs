@@ -28,6 +28,12 @@ assert.deepEqual(run(settings).Data.d.map(d => d.name).sort(), ["catalog", "chec
 assert.equal(run(settings, sample.replace(/ *envFrom:\n *- configMapRef: .*\n/, "")).Graph.Edges.length, 1);
 assert.equal(run(preview).Data.d[0].name, "catalog-preview");
 assert.deepEqual(run(preview, sample.replace("selector: {app: catalog}", "selector: {app: catalog, track: stable}")).Graph.Nodes, []);
+const optional = run("MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) RETURN s.metadata.name, p.metadata.name");
+assert.equal(optional.Data.p[optional.Data.s.findIndex(s => s.name === "checkout")], null);
+const indirect = run("MATCH (i:Ingress)-[*2]->(d:Deployment) RETURN d.metadata.name");
+assert.deepEqual(indirect.Data.d.map(d => d.name).sort(), ["catalog", "catalog-preview"]);
+assert.equal(run("EXPLAIN " + preview).Data.steps[0].clause, "MATCH");
+assert.ok(run("EXPLAIN MATCH (p:Pod) DELETE p").error);
 assert.ok(run("MATCH (p:Pod) DELETE p").error);
 assert.ok(run("IN prod MATCH (p:Pod) RETURN p").error);
 assert.ok(run(checkout, "kind: [invalid").error);

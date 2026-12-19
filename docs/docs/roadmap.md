@@ -30,8 +30,12 @@ The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, valid
 
 [On-demand schema discovery](./cli.md#startup-and-discovery) keeps the initial prompt and built-in queries independent of the OpenAPI endpoint. Schema lookups are cached per API group and version.
 
-## Next milestones
+## Explore and monitor
 
-Follow indirect paths, retain incomplete matches, watch changes and save investigations in the web client.
+[Optional and bounded paths](./language.md#keep-incomplete-paths-with-optional-match) support missing and indirect connections. Use [EXPLAIN and WATCH](./cli.md#explain-a-query) to inspect a query plan or follow the changing results.
+
+## Next milestone
+
+Open a trace in the web client, expand a relationship and save the investigation for reuse.
 
 Report issues and suggest examples on [GitHub](https://github.com/AvitalTamir/cyphernetes/issues).

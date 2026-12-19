@@ -36,7 +36,9 @@ type PlannedRelationship struct {
 	Type     RelationshipType `json:"type"`
 	Left     string           `json:"left"`
 	Right    string           `json:"right"`
-	Criteria []string         `json:"criteria"`
+	Criteria []string         `json:"criteria,omitempty"`
+	MinHops  int              `json:"minHops,omitempty"`
+	MaxHops  int              `json:"maxHops,omitempty"`
 }
 
 func plannedRelationship(rule RelationshipRule, left, right string) PlannedRelationship {
@@ -105,6 +107,13 @@ func (q *QueryExecutor) Explain(ast *Expression) (Plan, error) {
 		}
 		plan.Steps = append(plan.Steps, step)
 	}
+	for _, extra := range match.Optional {
+		step, err := q.planPattern("OPTIONAL MATCH", extra.Nodes, extra.Relationships, nodes)
+		if err != nil {
+			return Plan{}, err
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
 	for _, item := range ret.Items {
 		if err := checkVariable(item.JsonPath); err != nil {
 			return Plan{}, err
@@ -145,6 +154,10 @@ func (q *QueryExecutor) planPattern(clause string, nodes []*NodePattern, rels []
 	}
 	for _, rel := range rels {
 		left, right := known[rel.LeftNode.ResourceProperties.Name], known[rel.RightNode.ResourceProperties.Name]
+		if rel.MaxHops > 0 {
+			step.Relationships = append(step.Relationships, PlannedRelationship{Left: left.Variable, Right: right.Variable, Type: "PATH", MinHops: rel.MinHops, MaxHops: rel.MaxHops})
+			continue
+		}
 		rule, err := q.relationshipRule(left.Resource, right.Resource)
 		if err != nil {
 			return PlanStep{}, err

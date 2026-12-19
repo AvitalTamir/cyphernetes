@@ -4,11 +4,7 @@ sidebar_position: 3
 
 # Language
 
-Hi, welcome to Cyphernetes.
-
-Let's get you started, you'll be querying the Kubernetes resource graph like a pro in no time!
-
-----
+A query describes resources and the relationships between them. Try the examples in the [playground](/playground) or use `cyphernetes query -f docs/static/playground/shop.yaml` from the repository root.
 
 ## Node Patterns
 
@@ -516,6 +512,51 @@ RETURN p.metadata.name
 ```
 
 Kindless anonymous nodes are useful when you want to express a relationship path but don't care about the intermediate resources.
+
+## Keep incomplete paths with OPTIONAL MATCH
+
+The shop's checkout Service has a selector typo. A regular Service-to-Pod match leaves checkout out. Start with every Service and make the second step optional to keep it in the result.
+
+```graphql
+MATCH (s:Service)
+OPTIONAL MATCH (s)->(p:Pod)
+RETURN s.metadata.name, p.metadata.name
+ORDER BY s.metadata.name
+```
+
+The output arrays align by row for optional queries. The catalog Service appears once for each matching Pod. Checkout appears with a `null` Pod. Sorting and pagination operate on those rows. Missing objects add no nodes or edges to the graph.
+
+An optional clause matches its entire pattern. Use separate clauses to keep intermediate hops if a later one is missing.
+
+```graphql
+MATCH (i:Ingress)
+OPTIONAL MATCH (i)->(s:Service)
+OPTIONAL MATCH (s)->(p:Pod)
+RETURN i.metadata.name, s.metadata.name, p.metadata.name
+```
+
+Start each optional path with a previously bound variable and give each new node a kind. Apply `WHERE` to the initial `MATCH`. Optional paths are read-only.
+
+## Follow indirect relationships
+
+To see which Deployments are up to three hops from an Ingress, give the two endpoints and a bounded range. Use `--graph` to see the intermediate resources and why they matched.
+
+```graphql
+MATCH (i:Ingress {name: "store"})-[*1..3]->(d:Deployment)
+RETURN i.metadata.name, d.metadata.name
+```
+
+Use `[*2]` for exactly two hops. Bounds are inclusive and range from one to five. A path cannot visit the same resource twice. Traversal uses known Kubernetes relationships and skips the catch-all Namespace relationship. Arrows have the same matching behavior as direct relationships. The engine may need to list intermediate kinds, so start with a narrow range and a named resource.
+
+Use one bounded relationship between two typed nodes in a read-only query. To specify the intermediate kinds or use `OPTIONAL MATCH`, write each hop explicitly.
+
+## Explain and watch
+
+Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects. The CLI can also [watch a query for changes](./cli.md#watch-a-query).
+
+```graphql
+EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
+```
 
 ## Mutating the Graph
 

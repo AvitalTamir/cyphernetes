@@ -749,7 +749,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 			}
 
-			if len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
+			if state.optional || len(c.OrderBy) > 0 || c.Limit != nil || c.Skip != nil {
 				state.page(c, results, nodeIds)
 			}
 

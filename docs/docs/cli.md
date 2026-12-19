@@ -63,6 +63,28 @@ Build a binary from each revision and run `python3 examples/benchmark/startup.py
 
 These are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Real times depend on discovery support, cluster size and latency.
 
+## Explain a query
+
+```bash
+cyphernetes query -f docs/static/playground/shop.yaml \
+  'EXPLAIN MATCH (s:Service)->(d:Deployment) RETURN d.metadata.name'
+```
+
+The plan shows exactly which fields connect the two kinds. Use `--graph` on the query without `EXPLAIN` to inspect matched resources and evidence. The interactive shell also accepts `EXPLAIN`.
+
+## Watch a query
+
+```bash
+cyphernetes query -n production --interval 5s --graph '
+  WATCH MATCH (s:Service {name: "checkout"})
+  OPTIONAL MATCH (s)->(p:Pod)
+  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
+```
+
+The CLI prints one JSON line immediately and another whenever the result changes. It polls every two seconds by default. A change that begins and ends between polls can be missed. Use Ctrl+C to stop. The kubectl plugin accepts the same query and flags.
+
+With `-f PATH`, each poll reads the file or directory again. Use a file path for repeated reads. Watching stdin, mutations or context switches is rejected. Use the default JSON format for a watch.
+
 ## Trace an Ingress or Service
 
 Run `cyphernetes trace ingress/shop -n production` or start at `service/checkout`. Use `--json` for findings, the graph and a follow-up query. Use `-f PATH` to read saved objects. See [Trace a broken route](./trace.md).

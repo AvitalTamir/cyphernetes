@@ -70,6 +70,16 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 		}
 	}
 
+	if len(c.Relationships) == 1 && c.Relationships[0].MaxHops > 0 {
+		rows, err := q.variablePaths(c.Relationships[0], state, objects)
+		if err != nil {
+			return err
+		}
+		state.rows = rows
+		state.project(c.Nodes)
+		return nil
+	}
+
 	// Separate patterns have independent rows. Within each connected pattern,
 	// extend the rows by joining on the already bound end of each relationship.
 	pending := slices.Clone(c.Relationships)
@@ -138,7 +148,17 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 		state.rows = append(state.rows, rows...)
 	}
 
-	// Project each resource once, even for SET and DELETE on a shared node.
+	state.project(c.Nodes)
+	for _, extra := range c.Optional {
+		if err := q.optionalMatch(extra, state); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Project each resource once, even for SET and DELETE on a shared node.
+func (state *executionState) project(patterns []*NodePattern) {
 	selected := make(map[string][]map[string]interface{})
 	for _, row := range state.rows {
 		for id, b := range row.nodes {
@@ -148,9 +168,51 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 			}
 		}
 	}
-	for id := range visited {
+	for _, pattern := range patterns {
+		id := pattern.ResourceProperties.Name
 		state.setResources(id, selected[id])
 	}
+}
+
+// Join whole paths. A failed second hop must not leave a partial match
+// or drop the row that supplied the anchor.
+func (q *QueryExecutor) optionalMatch(c *MatchClause, state *executionState) error {
+	state.optional = true
+	anchor := c.Nodes[0].ResourceProperties.Name
+	resources, _ := state.getResources(anchor)
+	sub := newExecutionState()
+	sub.namespace, sub.evidence = state.namespace, state.evidence
+	sub.setResources(anchor, resources)
+	if len(resources) > 0 {
+		if err := q.match(c, sub); err != nil {
+			return err
+		}
+	}
+	for _, n := range c.Nodes[1:] {
+		id := n.ResourceProperties.Name
+		found, _ := sub.getResources(id)
+		state.setResources(id, found)
+	}
+	paths := make(map[Node][]matchRow)
+	for _, path := range sub.rows {
+		node := path.nodes[anchor].Node
+		delete(path.nodes, anchor)
+		paths[node] = append(paths[node], path)
+	}
+	var joined []matchRow
+	for _, row := range state.rows {
+		b := row.nodes[anchor]
+		if b == nil || len(paths[b.Node]) == 0 {
+			joined = append(joined, row)
+			continue
+		}
+		for _, path := range paths[b.Node] {
+			nodes := maps.Clone(row.nodes)
+			maps.Copy(nodes, path.nodes)
+			joined = append(joined, matchRow{nodes: nodes, edges: append(slices.Clip(row.edges), path.edges...)})
+		}
+	}
+	state.rows = joined
 	return nil
 }
 
@@ -199,7 +261,10 @@ func (s *executionState) page(c *ReturnClause, result *QueryResult, ids []string
 		page := []interface{}{}
 		seen := make(map[int]bool)
 		for _, row := range s.rows {
-			if b := row.nodes[id]; b != nil && !seen[b.index] {
+			b := row.nodes[id]
+			if s.optional && b == nil {
+				page = append(page, nil)
+			} else if b != nil && (s.optional || !seen[b.index]) {
 				seen[b.index] = true
 				page = append(page, data[b.index])
 			}

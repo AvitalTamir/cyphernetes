@@ -42,6 +42,17 @@ A Service without a selector can appear here by design. Both queries only read r
 
 See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.md), and [v1 roadmap](docs/docs/roadmap.md).
 
+## Keep an eye on missing backends
+
+```bash
+cyphernetes query -n production --graph '
+  WATCH MATCH (s:Service {name: "checkout"})
+  OPTIONAL MATCH (s)->(p:Pod)
+  RETURN s.metadata.name, p.metadata.name, p.status.conditions'
+```
+
+Checkout stays in the output even if its last Pod disappears. The CLI prints the initial result and each change as JSON lines. See [watch and explain](docs/docs/cli.md#watch-a-query) and [bounded paths](docs/docs/language.md#follow-indirect-relationships).
+
 ## Startup and discovery
 
 The shell, web client and query command start without downloading the cluster's OpenAPI schemas. Built-in paths such as Service → Pod work with resource discovery alone. Field completion and inferred relationships load the API groups they need and reuse them in memory. See [how discovery works and how to benchmark startup](docs/docs/cli.md#startup-and-discovery).
