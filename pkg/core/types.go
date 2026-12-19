@@ -35,6 +35,7 @@ type MatchClause struct {
 	Nodes         []*NodePattern
 	Relationships []*Relationship
 	ExtraFilters  []*Filter
+	Optional      []*MatchClause
 }
 
 // Filter represents a filter condition in a WHERE clause
@@ -78,15 +79,15 @@ type ReturnClause struct {
 
 // ReturnItem represents an item in a RETURN clause
 type ReturnItem struct {
-	JsonPath  string
-	Alias     string
-	Aggregate string
+	JsonPath  string `json:"path"`
+	Alias     string `json:"alias,omitempty"`
+	Aggregate string `json:"aggregate,omitempty"`
 }
 
 // OrderByItem represents an ORDER BY field with direction
 type OrderByItem struct {
-	Field     string // Field name or alias to order by
-	Direction string // "ASC" or "DESC"
+	Field     string `json:"field"`     // Field name or alias to order by
+	Direction string `json:"direction"` // "ASC" or "DESC"
 }
 
 // NodePattern represents a node pattern in a query
@@ -116,18 +117,18 @@ type Property struct {
 
 // KeyValuePair represents a key-value pair with an operator
 type KeyValuePair struct {
-	Key       string
-	Value     interface{}
-	Operator  string
-	IsNegated bool
+	Key       string      `json:"key"`
+	Value     interface{} `json:"value"`
+	Operator  string      `json:"operator"`
+	IsNegated bool        `json:"negated,omitempty"`
 }
 
 // TemporalExpression represents a datetime operation (e.g., datetime() - duration("PT1H"))
 type TemporalExpression struct {
-	Function  string              // "datetime" or "duration"
-	Argument  string              // For duration function, the ISO 8601 duration string
-	Operation string              // "+" or "-" if this is part of an operation
-	RightExpr *TemporalExpression // Right side of the operation, if any
+	Function  string              `json:"function"`            // "datetime" or "duration"
+	Argument  string              `json:"argument,omitempty"`  // For duration function, the ISO 8601 duration string
+	Operation string              `json:"operation,omitempty"` // "+" or "-" if this is part of an operation
+	RightExpr *TemporalExpression `json:"rightExpr,omitempty"` // Right side of the operation, if any
 }
 
 // Relationship represents a relationship between nodes
@@ -136,6 +137,8 @@ type Relationship struct {
 	Direction          Direction
 	LeftNode           *NodePattern
 	RightNode          *NodePattern
+	MinHops            int // Both bounds are zero for a direct relationship.
+	MaxHops            int
 }
 
 // NodeRelationshipList represents a list of nodes and relationships

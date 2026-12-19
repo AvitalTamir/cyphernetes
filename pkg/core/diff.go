@@ -74,12 +74,13 @@ func Diff(before, after []map[string]any) ([]Change, error) {
 
 // Restrict built-in rules to their Kubernetes API groups. A custom resource
 // named Service, for example, should never pick up a core Service's edges.
-var diffKinds = map[string]string{
+var builtinKinds = map[string]string{
 	"Pod": "pods", "Service": "services", "Endpoints": "endpoints", "Namespace": "namespaces",
 	"PersistentVolume": "persistentvolumes", "PersistentVolumeClaim": "persistentvolumeclaims", "ConfigMap": "configmaps",
 	"Deployment.apps": "deployments", "ReplicaSet.apps": "replicasets", "DaemonSet.apps": "daemonsets", "StatefulSet.apps": "statefulsets",
 	"Job.batch": "jobs", "CronJob.batch": "cronjobs", "HorizontalPodAutoscaler.autoscaling": "horizontalpodautoscalers",
 	"Ingress.networking.k8s.io": "ingresses", "NetworkPolicy.networking.k8s.io": "networkpolicies",
+	"EndpointSlice.discovery.k8s.io":                              "endpointslices",
 	"PodDisruptionBudget.policy":                                  "poddisruptionbudgets",
 	"MutatingWebhookConfiguration.admissionregistration.k8s.io":   "mutatingwebhookconfigurations",
 	"ValidatingWebhookConfiguration.admissionregistration.k8s.io": "validatingwebhookconfigurations",
@@ -91,8 +92,9 @@ func diffRef(obj map[string]any) (ResourceRef, error) {
 		return ResourceRef{}, err
 	}
 	version, _ := obj["apiVersion"].(string)
-	group := schema.FromAPIVersionAndKind(version, node.Kind).Group
-	return ResourceRef{Group: group, Kind: node.Kind, Namespace: node.Namespace, Name: node.Name}, nil
+	kind := obj["kind"].(string)
+	group := schema.FromAPIVersionAndKind(version, kind).Group
+	return ResourceRef{Group: group, Kind: kind, Namespace: node.Namespace, Name: node.Name}, nil
 }
 
 // Use Change with an empty Event as the identity. Edges carry no object data.
@@ -108,7 +110,7 @@ func diffGraph(objects []map[string]any) (map[Change]map[string]any, error) {
 		if _, ok := graph[key]; ok {
 			return nil, fmt.Errorf("duplicate resource %s", ref)
 		}
-		kind := diffKinds[schema.GroupKind{Group: ref.Group, Kind: ref.Kind}.String()]
+		kind := builtinKinds[schema.GroupKind{Group: ref.Group, Kind: ref.Kind}.String()]
 		byKind[kind] = append(byKind[kind], obj)
 
 		// Compare desired state without status or server-generated metadata.
@@ -122,12 +124,13 @@ func diffGraph(objects []map[string]any) (map[Change]map[string]any, error) {
 		body["metadata"] = meta
 		graph[key] = body
 	}
-	for _, rule := range relationshipRules {
+	for _, rule := range GetRelationshipRules() {
 		// Selector and ownership criteria have the dependent on the left.
 		direction := Right
 		switch rule.Relationship {
 		case ServiceExposeDeployment, ServiceExposePod, ServiceExposeStatefulset, ServiceExposeDaemonset, ServiceExposeReplicaset,
-			ServiceHasEndpoints, DeploymentOwnReplicaset, ReplicasetOwnPod, StatefulsetOwnPod, DaemonsetOwnPod, JobOwnPod, CronJobOwnPod, CronJobOwnJob, PVCToPod:
+			ServiceHasEndpoints, ServiceHasEndpointSlice, DeploymentOwnReplicaset, ReplicasetOwnPod, StatefulsetOwnPod,
+			DaemonsetOwnPod, JobOwnPod, CronJobOwnPod, CronJobOwnJob, PVCToPod:
 			direction = Left
 		}
 		for _, pair := range matchRelationshipPairs(byKind[rule.KindA], byKind[rule.KindB], rule, direction) {

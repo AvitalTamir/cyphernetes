@@ -24,6 +24,8 @@ const (
 	CronJobOwnPod                  RelationshipType = "CRONJOB_OWN_POD"
 	CronJobOwnJob                  RelationshipType = "CRONJOB_OWN_JOB"
 	ServiceHasEndpoints            RelationshipType = "SERVICE_HAS_ENDPOINTS"
+	ServiceHasEndpointSlice        RelationshipType = "SERVICE_HAS_ENDPOINTSLICE"
+	EndpointSliceTargetPod         RelationshipType = "ENDPOINTSLICE_TARGET_POD"
 	NetworkPolicyApplyPod          RelationshipType = "NETWORKPOLICY_APPLY_POD"
 	HPAScaleDeployment             RelationshipType = "HPA_SCALE_DEPLOYMENT"
 	RoleBindingReferenceRole       RelationshipType = "ROLEBINDING_REFERENCE_ROLE"
@@ -127,6 +129,26 @@ var relationshipRules = []RelationshipRule{
 				ComparisonType: ExactMatch,
 			},
 		},
+	},
+	{
+		KindA:        "endpointslices",
+		KindB:        "services",
+		Relationship: ServiceHasEndpointSlice,
+		MatchCriteria: []MatchCriterion{{
+			FieldA:         "$.metadata.labels.kubernetes\\.io/service-name",
+			FieldB:         "$.metadata.name",
+			ComparisonType: ExactMatch,
+		}},
+	},
+	{
+		KindA:        "endpointslices",
+		KindB:        "pods",
+		Relationship: EndpointSliceTargetPod,
+		MatchCriteria: []MatchCriterion{{
+			FieldA:         "$.endpoints[].targetRef.name",
+			FieldB:         "$.metadata.name",
+			ComparisonType: ExactMatch,
+		}},
 	},
 	{
 		KindA:        "networkpolicies",
@@ -233,6 +255,11 @@ var relationshipRules = []RelationshipRule{
 						Default: 80,
 					},
 				},
+			},
+			{
+				FieldA:         "$.spec.defaultBackend.service.name",
+				FieldB:         "$.metadata.name",
+				ComparisonType: ExactMatch,
 			},
 		},
 	},
@@ -403,6 +430,7 @@ func init() {
 			"volumes[].configMap.name", "volumes[].projected.sources[].configMap.name",
 			"containers[].envFrom[].configMapRef.name", "containers[].env[].valueFrom.configMapKeyRef.name",
 			"initContainers[].envFrom[].configMapRef.name", "initContainers[].env[].valueFrom.configMapKeyRef.name",
+			"ephemeralContainers[].envFrom[].configMapRef.name", "ephemeralContainers[].env[].valueFrom.configMapKeyRef.name",
 		} {
 			rule.MatchCriteria = append(rule.MatchCriteria, MatchCriterion{FieldA: spec + path, FieldB: "$.metadata.name", ComparisonType: ExactMatch})
 		}

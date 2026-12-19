@@ -20,6 +20,14 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 				}
 			}
 
+			// Expansion rebuilds only relationships. Validate standalone
+			// occurrences of the same variable before they can be dropped.
+			if len(kindlessNodes) > 0 {
+				if err := q.validateMatchKinds(matchClause); err != nil {
+					return nil, err
+				}
+			}
+
 			// Collect relationships
 			relationships = append(relationships, matchClause.Relationships...)
 
@@ -60,7 +68,7 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 		potentialKinds = mockFindPotentialKinds(relationships)
 	} else {
 		// Use real function in production
-		potentialKinds, err = FindPotentialKindsIntersection(relationships, q.provider)
+		potentialKinds, err = q.potentialKinds(relationships)
 		if err != nil {
 			return nil, fmt.Errorf("unable to determine kind for nodes in relationship >> %s", err)
 		}
@@ -72,13 +80,11 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 
 	// Build expanded query
 	var matchParts []string
-	var returnParts []string
 	var setParts []string
 	var deleteParts []string
 	var whereParts []string
-	var seenNodes = make(map[string]bool)
 
-	// For each potential kind, create a match pattern and return item
+	// For each potential kind, create a match pattern
 	for i, kind := range potentialKinds {
 		for _, clause := range expr.Clauses {
 			switch c := clause.(type) {
@@ -188,49 +194,6 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 					}
 				}
 
-			case *ReturnClause:
-				// Build return items
-				for _, item := range c.Items {
-					if !seenNodes[item.JsonPath] {
-						seenNodes[item.JsonPath] = true
-						// Add a return item for each iteration
-						for j := 0; j < len(potentialKinds); j++ {
-							var returnItem string
-							if strings.Contains(item.JsonPath, ".") {
-								parts := strings.SplitN(item.JsonPath, ".", 2)
-								varName := fmt.Sprintf("%s__exp__%d", parts[0], j)
-								returnPath := fmt.Sprintf("%s.%s", varName, parts[1])
-								if item.Aggregate != "" {
-									returnItem = fmt.Sprintf("%s {%s}", item.Aggregate, returnPath)
-								} else {
-									returnItem = returnPath
-								}
-							} else {
-								varName := fmt.Sprintf("%s__exp__%d", item.JsonPath, j)
-								if item.Aggregate != "" {
-									returnItem = fmt.Sprintf("%s {%s}", item.Aggregate, varName)
-								} else {
-									returnItem = varName
-								}
-							}
-							// Add AS alias with expansion pattern
-							if item.Aggregate != "" {
-								aggType := strings.ToLower(item.Aggregate)
-								if item.Alias != "" {
-									returnItem = fmt.Sprintf("%s AS __exp__%s__%s__%d", returnItem, aggType, item.Alias, j)
-								} else {
-									// For non-aliased aggregations, use the format <aggregate_type>_<node>_<path>
-									aliasPath := item.JsonPath
-									aliasPath = strings.Replace(aliasPath, ".", "_", -1)
-									returnItem = fmt.Sprintf("%s AS __exp__%s__%s_%s__%d", returnItem, aggType, aggType, aliasPath, j)
-								}
-							} else if item.Alias != "" {
-								returnItem = fmt.Sprintf("%s AS %s", returnItem, item.Alias)
-							}
-							returnParts = append(returnParts, returnItem)
-						}
-					}
-				}
 			case *SetClause:
 				// Build set items
 				for _, kvp := range c.KeyValuePairs {
@@ -286,8 +249,11 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 	if len(deleteParts) > 0 {
 		queryParts = append(queryParts, fmt.Sprintf("DELETE %s", strings.Join(deleteParts, ", ")))
 	}
-	if len(returnParts) > 0 {
-		queryParts = append(queryParts, fmt.Sprintf("RETURN %s", strings.Join(returnParts, ", ")))
+	// MATCH requires a following clause to parse. Project the original RETURN
+	// only once, after the branches have been merged.
+	ret, _ := expr.Clauses[len(expr.Clauses)-1].(*ReturnClause)
+	if ret != nil {
+		queryParts = append(queryParts, "RETURN "+kindlessNodes[0].ResourceProperties.Name+"__exp__0")
 	}
 
 	query := strings.Join(queryParts, " ")
@@ -301,6 +267,9 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 		return nil, fmt.Errorf("error parsing expanded query: %w", err)
 	}
 
+	if ret != nil {
+		newAst.Clauses[len(newAst.Clauses)-1] = ret
+	}
 	return newAst, nil
 }
 

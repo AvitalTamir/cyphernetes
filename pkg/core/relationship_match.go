@@ -142,3 +142,25 @@ func matchContainsAll(labels, selector map[string]interface{}) bool {
 	}
 	return true
 }
+
+// Show only the matched reference or selector, never the entire object.
+func (p relationshipPair) evidence() string {
+	a, b := p.Left, p.Right
+	if p.Reversed {
+		a, b = b, a
+	}
+	c := p.Criterion
+	left := fmt.Sprint(a["kind"]) + strings.TrimPrefix(c.FieldA, "$")
+	right := fmt.Sprint(b["kind"]) + strings.TrimPrefix(c.FieldB, "$")
+	switch c.ComparisonType {
+	case ContainsAll:
+		selector := navigateJSONPath(b, strings.TrimPrefix(c.FieldB, "$."))
+		return fmt.Sprintf("%s contains %s %v", left, right, selector)
+	case ExactMatch:
+		if c.FieldB == "$.metadata.name" {
+			meta, _ := getResourceMetadata(b)
+			return fmt.Sprintf("%s matches %s (%s)", left, right, meta["name"])
+		}
+	}
+	return fmt.Sprintf("%s %s %s", left, c.ComparisonType, right)
+}
