@@ -86,7 +86,7 @@ describe('QueryInput Component', () => {
     fireEvent.click(await screen.findByLabelText('Auto-refresh interval, 2s'));
     fireEvent.click(screen.getByText('5 seconds'));
     expect(onSubmit).toHaveBeenCalledWith(field.value, query, 5);
-    fireEvent.click(screen.getByText('Stop refreshing'));
+    fireEvent.click(screen.getByText('Stop'));
     expect(screen.getByText('Run query')).toBeEnabled();
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });

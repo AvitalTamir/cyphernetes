@@ -15,6 +15,7 @@ interface QueryInputProps {
   value?: string;
   onChange?: (value: string, runbook?: boolean) => void;
   onTrace?: (target: string) => void;
+  onNamespaceChange?: (namespace: string) => void;
   onStop?: () => void;
   refreshing?: boolean;
   runbook?: boolean;
@@ -46,7 +47,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
   queryStatus,
   isHistoryModalOpen,
   setIsHistoryModalOpen,
-  isPanelOpen, onShowResults, themePicker, value, onChange, onTrace, onStop, refreshing, runbook
+  isPanelOpen, onShowResults, themePicker, value, onChange, onTrace, onNamespaceChange, onStop, refreshing, runbook
 }) => {
   const [localQuery, setLocalQuery] = useState('');
   const query = value ?? localQuery;
@@ -198,11 +199,12 @@ const QueryInput: React.FC<QueryInputProps> = ({
       }
       const data = await response.json();
       setContextInfo(data);
+      onNamespaceChange?.(data.namespace);
       if (data.trace) onTrace?.(data.trace);
     } catch (error) {
       console.error('Failed to fetch context info:', error);
     }
-  }, [onTrace]);
+  }, [onTrace, onNamespaceChange]);
 
   const fetchDryRunState = useCallback(async () => {
     try {
@@ -271,7 +273,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
     })
       .then(response => response.json())
       .then(data => {
-        // Update the context info with the new namespace
+        onNamespaceChange?.(data.namespace);
         if (contextInfo) {
           setContextInfo({
             ...contextInfo,
@@ -366,7 +368,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
             {refreshing ? (
               <button key="stop" type="button" className="submit-button" onClick={onStop}>
                 <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg>
-                Stop refreshing
+                Stop
               </button>
             ) : (
               <button type="submit" className="submit-button" disabled={isLoading || !query.trim()} title="Run selection or query (Shift+Enter)">

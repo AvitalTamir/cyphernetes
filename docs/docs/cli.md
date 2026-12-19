@@ -16,7 +16,7 @@ cyphernetes query --graph -n production 'MATCH (s:Service)->(p:Pod) RETURN s.met
 
 By default, `query` prints the fields in `RETURN` as JSON. Add `--graph` to get both `Data` and `Graph`. Follow `Graph.Edges` to pair each Service with its Pods. A Service that selects several Pods can appear just once in `Data`.
 
-Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
+Each edge includes `From`, `To`, `Type` and the matching evidence. Resource keys include the kind, namespace and name, such as `Pod/production/web-1`. Custom kinds include their API group, as in `Policy.foo.example/default/gate`. Cluster-scoped resources omit the namespace. Multi-context queries prefix each key with its context. To distinguish same-named objects in `Data`, return `metadata.namespace` too.
 
 - `--format yaml` prints YAML with lowercase graph keys.
 - `-r` or `--raw-output` disables JSON highlighting. Piped JSON is already uncolored.

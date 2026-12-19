@@ -91,7 +91,8 @@ func Configure(cmd *cobra.Command, colorize func(string) string) {
 		reload := offline && *watching
 		run := func() (any, error) {
 			if executor == nil || reload {
-				executor, err = newExecutor(*file, reload)
+				// Initialize user relationships once, then reload only the manifests.
+				executor, err = newExecutor(*file, executor != nil)
 				if err != nil {
 					return nil, err
 				}
