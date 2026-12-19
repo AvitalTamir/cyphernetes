@@ -66,7 +66,7 @@ class API(BaseHTTPRequestHandler):
         if body is None:
             self.send_error(404)
             return
-        content_type = "application/com.github.proto-openapi.spec.v3@v1.0+protobuf"
+        content_type = "application/octet-stream"
         if not isinstance(body, bytes):
             content_type, body = "application/json", json.dumps(body).encode()
         self.send_response(200)

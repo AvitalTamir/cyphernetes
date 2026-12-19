@@ -646,9 +646,6 @@ func runShell() {
 func processQuery(query string) (string, core.Graph, error) {
 	startTime := time.Now()
 	mode, query := core.SplitMode(query)
-	if mode == "WATCH" {
-		return "", core.Graph{}, fmt.Errorf("run WATCH in a terminal with cyphernetes query 'WATCH MATCH (p:Pod) RETURN p.metadata.name'")
-	}
 	parse := core.ParseQuery
 	if mode == "EXPLAIN" {
 		parse = core.ParseReadOnly
@@ -773,12 +770,11 @@ func wrapInColor(input string, color int) string {
 }
 
 func listRelationshipRules() (string, error) {
-	if executor != nil {
-		if err := executor.EnsureRelationships(); err != nil {
-			return "", err
-		}
+	available, err := executor.RelationshipRules()
+	if err != nil {
+		return "", err
 	}
-	rules := core.Map(core.GetRelationshipRules(), func(rule core.RelationshipRule, _ int) core.RelationshipType { return rule.Relationship })
+	rules := core.Map(available, func(rule core.RelationshipRule, _ int) core.RelationshipType { return rule.Relationship })
 
 	serializedRules, err := json.MarshalIndent(rules, "", "  ")
 	if err != nil {
@@ -789,12 +785,11 @@ func listRelationshipRules() (string, error) {
 }
 
 func describeRelationshipRule(input string) (string, error) {
-	if executor != nil {
-		if err := executor.EnsureRelationships(); err != nil {
-			return "", err
-		}
+	available, err := executor.RelationshipRules()
+	if err != nil {
+		return "", err
 	}
-	rule, ok := core.Find(core.GetRelationshipRules(), func(rule core.RelationshipRule) bool { return string(rule.Relationship) == input })
+	rule, ok := core.Find(available, func(rule core.RelationshipRule) bool { return string(rule.Relationship) == input })
 	if !ok {
 		return "", fmt.Errorf("relationship rule '%s' not found", input)
 	}

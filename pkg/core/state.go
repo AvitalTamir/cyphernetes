@@ -17,6 +17,7 @@ type executionState struct {
 	evidence    bool
 	optional    bool
 	rows        []matchRow
+	pathPage    *ReturnClause
 }
 
 func newExecutionState() *executionState {

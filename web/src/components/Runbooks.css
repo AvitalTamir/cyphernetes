@@ -1,86 +1,121 @@
-.runbooks { display: inline-flex; }
-
-.runbooks-button,
-.runbooks-panel button,
-.runbooks-panel a {
-  border: none;
-  border-radius: 5px;
-  padding: 6px 9px;
-  background: transparent;
-  color: #e0e0e0;
-  cursor: pointer;
-  font: 12px Arial, sans-serif;
-  text-decoration: none;
-}
-
-.runbooks-button:hover,
-.runbooks-button[aria-expanded="true"],
-.runbooks-panel button:hover,
-.runbooks-panel a:hover {
-  background: #ffffff16;
-  color: white;
-}
-
-.runbooks-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10002;
-}
-
 .runbooks-panel {
-  position: absolute;
-  width: min(20rem, 100vw - 24px);
-  box-sizing: border-box;
-  max-height: 70vh;
+  position: fixed;
+  inset: auto;
+  width: min(360px, 100vw - 24px);
+  margin: 0;
+  padding: 0;
+  overscroll-behavior: contain;
   overflow: auto;
-  padding: 14px;
-  background: #2a2a2a;
-  border: 1px solid #494949;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 12px 35px #0008;
-  font: 12px/1.5 Arial, sans-serif;
-  color: #c0c0c0;
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 13px;
 }
 
-.runbooks-panel p { margin: 10px 0 2px; }
-.runbooks-panel [role="alert"] { color: #ff9292; }
-
-.runbooks-row {
+.runbooks-panel::backdrop { background: transparent; }
+.runbooks-panel header,
+.runbooks-entry,
+.runbooks-panel li,
+.runbooks-panel footer {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
-.runbooks-panel input[type="text"],
-.runbooks-panel input:not([type]) {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 8px;
-  background: #1e1e1e;
-  border: 1px solid #555;
+.runbooks-panel header { padding: 12px 10px 10px 16px; }
+.runbooks-panel h2 { flex: 1; font-size: 15px; font-weight: 600; }
+.runbooks-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
   border-radius: 5px;
-  color: white;
 }
 
-.runbooks-panel .runbooks-save { background: #7042cb; color: white; }
-.runbooks-panel .runbooks-save:disabled { opacity: 0.55; cursor: default; }
-.runbooks-panel .runbooks-delete { color: #ff9292; }
-.runbooks-panel :focus-visible { outline: 2px solid #b798ff; }
+.runbooks-icon:hover { background: var(--surface); color: var(--ink); }
+.runbooks-delete:hover { color: var(--danger); }
+.runbooks-entry { padding: 6px 16px 14px; }
+.runbooks-entry input {
+  min-width: 0;
+  flex: 1;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  font-size: 14px;
+}
 
+.runbooks-entry input::placeholder { color: var(--muted); }
+.runbooks-save {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.runbooks-save:hover:enabled { filter: brightness(1.08); }
+.runbooks-panel p { padding: 0 16px 6px; color: var(--muted); }
+.runbooks-panel p[role="alert"] { color: var(--danger); padding-bottom: 14px; }
+.runbooks-panel .runbooks-empty { padding: 10px 16px 24px; text-align: center; }
+.runbooks-empty strong { display: block; margin-bottom: 3px; color: var(--ink); font-weight: 600; }
+.runbooks-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 6px;
+  max-height: 36dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.runbooks-panel li { padding-right: 4px; border-radius: 6px; }
+.runbooks-panel li:hover,
+.runbooks-panel li:focus-within { background: var(--tint); }
 .runbooks-load {
   flex: 1;
+  min-width: 0;
   text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 10px;
+  border-radius: 6px;
+  outline-offset: -2px;
+}
+
+.runbooks-load span,
+.runbooks-load code {
+  display: block;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runbooks-load code { color: var(--muted); font: 12px/1.6 var(--mono); }
+.runbooks-panel footer {
+  border-top: 1px solid var(--line);
+  padding: 14px 16px;
+  flex-wrap: wrap;
 }
 
-.runbooks-files {
-  margin-top: 10px;
-  border-top: 1px solid #494949;
-  padding-top: 10px;
-  justify-content: space-between;
+.runbooks-panel footer button,
+.runbooks-panel footer a {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 500;
 }
 
-.runbooks-files button,
-.runbooks-files a { background: #3a3a3a; }
+.runbooks-panel footer button:hover,
+.runbooks-panel footer a:hover { color: var(--accent); background: var(--tint); }
+.runbooks-panel footer p { width: 100%; padding: 0; font-size: 12px; }
+.runbooks-panel footer strong { font-weight: 600; }

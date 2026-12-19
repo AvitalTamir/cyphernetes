@@ -3,9 +3,19 @@ import Runbooks from './Runbooks';
 
 const text = '// Check traffic\nMATCH (s:Service) RETURN s;\nMATCH (p:Pod) RETURN p;\n';
 const button = (name: string) => screen.getByRole('button', { name });
-const open = () => fireEvent.click(button('Runbooks'));
+const open = () => fireEvent.click(button('Saved queries'));
 
 afterEach(() => localStorage.clear());
+
+it('focuses the name field and shows how to start an empty runbook', () => {
+  render(<Runbooks query="" onLoad={vi.fn()} />);
+  open();
+  expect(screen.getByRole('textbox', { name: 'Query name' })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('open a .cypher file');
+  fireEvent.click(button('Close saved queries'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button('Saved queries')).toHaveFocus();
+});
 
 it('saves, updates, reopens and deletes a named runbook without submitting the editor', () => {
   const load = vi.fn();
@@ -13,7 +23,7 @@ it('saves, updates, reopens and deletes a named runbook without submitting the e
   const editor = (query: string) => <form onSubmit={submit}><Runbooks query={query} onLoad={load} /></form>;
   const view = render(editor('first'));
   open();
-  const name = screen.getByRole('textbox', { name: 'Runbook name' });
+  const name = screen.getByRole('textbox', { name: 'Query name' });
   fireEvent.change(name, { target: { value: ' Shop ' } });
   fireEvent.keyDown(name, { key: 'Enter' });
   view.rerender(editor(text));
@@ -23,6 +33,7 @@ it('saves, updates, reopens and deletes a named runbook without submitting the e
 
   render(editor(''));
   open();
+  expect(button('Shop')).toHaveTextContent('Check traffic');
   fireEvent.click(button('Shop'));
   expect(load).toHaveBeenCalledWith(text);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -53,9 +64,9 @@ it('keeps the editor usable when local storage is malformed', () => {
   localStorage.setItem('cyphernetes.runbooks', 'invalid');
   render(<Runbooks query="" onLoad={vi.fn()} />);
   open();
-  expect(screen.getByRole('alert').textContent).toMatch(/saved runbooks/);
+  expect(screen.getByRole('alert').textContent).toMatch(/saved queries/);
   expect(button('Save')).toBeDisabled();
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(document.activeElement).toBe(button('Runbooks'));
+  expect(document.activeElement).toBe(button('Saved queries'));
 });
