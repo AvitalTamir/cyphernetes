@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,11 +12,15 @@ import (
 )
 
 func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, opts ...ExecuteOption) (QueryResult, error) {
+	return q.execute(ast, namespace, nil, opts...)
+}
+
+func (q *QueryExecutor) execute(ast *Expression, namespace string, original []*NodePattern, opts ...ExecuteOption) (QueryResult, error) {
 	state := newExecutionState()
 	options := resolveExecuteOptions(opts)
 	state.dryRun = options.dryRun
 	state.evidence = options.evidence
-	result, err := q.executeSingleQuery(ast, namespace, state)
+	result, err := q.executeSingleQuery(ast, namespace, state, original)
 	if err == nil && options.paths != nil {
 		for _, row := range state.rows {
 			*options.paths = append(*options.paths, row.path())
@@ -24,7 +29,7 @@ func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, op
 	return result, err
 }
 
-func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState) (QueryResult, error) {
+func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState, original []*NodePattern) (QueryResult, error) {
 	if ast == nil {
 		return QueryResult{}, fmt.Errorf("empty query: ast cannot be nil")
 	}
@@ -392,6 +397,10 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 			}
 
 		case *ReturnClause:
+			if original != nil {
+				state.mergeBranches(original)
+				original = nil
+			}
 			nodeIds := []string{}
 			for _, item := range c.Items {
 				// generate a unique list of nodeIds
@@ -435,6 +444,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					results.Data[nodeId] = []interface{}{}
 				}
 				var aggregateResult interface{}
+				if strings.EqualFold(item.Aggregate, "COUNT") {
+					aggregateResult = 0
+				}
 
 				for idx, resource := range resources {
 					// Ensure that the results.Data[nodeId] slice has enough elements to store the current resource.
@@ -453,9 +465,6 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 
 					switch strings.ToUpper(item.Aggregate) {
 					case "COUNT":
-						if aggregateResult == nil {
-							aggregateResult = 0
-						}
 						aggregateResult = aggregateResult.(int) + 1
 					case "SUM":
 						if result != nil {
@@ -713,11 +722,18 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 							} else if len(pathParts) > 1 {
 								// Restore nested structure
 								nestedMap := currentMap
-								for i := 0; i < len(pathParts)-1; i++ {
-									if _, exists := nestedMap[pathParts[i]]; !exists {
-										nestedMap[pathParts[i]] = make(map[string]interface{})
+								for _, part := range pathParts[:len(pathParts)-1] {
+									// An earlier projection can point into the source object.
+									// Copy this level before adding a sibling field.
+									value := nestedMap[part]
+									child, ok := value.(map[string]any)
+									if value != nil && !ok {
+										return *results, fmt.Errorf("conflicting RETURN fields at %q", part)
 									}
-									nestedMap = nestedMap[pathParts[i]].(map[string]interface{})
+									next := make(map[string]any, len(child)+1)
+									maps.Copy(next, child)
+									nestedMap[part] = next
+									nestedMap = next
 								}
 								nestedMap[pathParts[len(pathParts)-1]] = result
 								continue
@@ -756,6 +772,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 		default:
 			return *results, fmt.Errorf("unknown clause type: %T", c)
 		}
+	}
+	if original != nil { // SET or DELETE without RETURN
+		state.mergeBranches(original)
 	}
 	results.Graph = buildGraph(state.rows)
 	return *results, nil

@@ -77,8 +77,17 @@ func getNodeResources(n *NodePattern, q *QueryExecutor, extraFilters []*Filter, 
 		return err
 	}
 
-	// Check if the resource has already been fetched for this exact query shape.
-	cacheKey, err := q.resourceFetchKey(n, selectors.Namespace, selectors.FieldSelector, selectors.LabelSelector, extraFilters)
+	// Share an expanded variable's read only in plain MATCH ... RETURN.
+	// WHERE and writes need independent results for each alias.
+	keyNode := n
+	if state.pathPage != nil && len(extraFilters) == 0 {
+		if name, _, expanded := strings.Cut(n.ResourceProperties.Name, "__exp__"); expanded {
+			props := *n.ResourceProperties
+			props.Name = name
+			keyNode = &NodePattern{ResourceProperties: &props}
+		}
+	}
+	cacheKey, err := q.resourceFetchKey(keyNode, selectors.Namespace, selectors.FieldSelector, selectors.LabelSelector, extraFilters)
 	if err != nil {
 		return fmt.Errorf("error finding API resource >> %w", err)
 	}
