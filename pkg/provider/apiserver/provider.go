@@ -1089,7 +1089,10 @@ func (p *APIServerProvider) initGVRCache() error {
 			}
 
 			// Store fully qualified names
-			if gv.Group != "" {
+			if gv.Group == "" {
+				// Another group can claim every unqualified alias, e.g. events.k8s.io.
+				p.gvrCache["core."+r.Name] = gvr
+			} else {
 				// Store resource.group format
 				p.gvrCache[r.Name+"."+gv.Group] = gvr
 				if r.SingularName != "" {

@@ -44,6 +44,13 @@ This is a key feature of Cypher (and Cyphernetes): **We act on patterns** - and 
 > Unlike kubectl, labels in Cyphernetes are case-insensitive, so `(p:Pod)`, `(p:POD)`, `(p:pod)`, `(p:pods)`, `(p:po)` etc. are all legal and mean the same.
 > This document adheres to a convention of using minified, lowercase variable names and CamelCase, singular-name labels i.e. `(d:Deployment)`, `(rs:ReplicaSet)` - however this is completely up to the user.
 
+When you reuse a variable, each occurrence refers to the same resource. A selector on any occurrence applies to the whole pattern. Put all selectors for that variable together. Conflicting kinds or selectors stop the query before any changes are made.
+
+```graphql
+MATCH (s:Service)->(p:Pod), (s:Service {name: "catalog"})->(i:Ingress)
+RETURN i.metadata.name, s.metadata.name, p.metadata.name
+```
+
 ## Reading Resources from the Graph
 
 To query the Kubernetes resource graph, we use `MATCH`/`RETURN` expressions.
@@ -547,6 +554,8 @@ RETURN i.metadata.name, d.metadata.name
 ```
 
 Use `[*2]` for exactly two hops. Bounds are inclusive and range from one to five. A path cannot visit the same resource twice. Traversal uses known Kubernetes relationships and skips the catch-all Namespace relationship. Arrows have the same matching behavior as direct relationships. The engine may need to list intermediate kinds, so start with a narrow range and a named resource.
+
+The engine stops after examining 50,000 candidate edges per bounded query and reports an error if the search needs more. Narrow the endpoints or reduce the hop count if you reach this limit. Without `ORDER BY` or aggregates, `LIMIT` stops the search as soon as the requested page is full.
 
 Use one bounded relationship between two typed nodes in a read-only query. To specify the intermediate kinds or use `OPTIONAL MATCH`, write each hop explicitly.
 

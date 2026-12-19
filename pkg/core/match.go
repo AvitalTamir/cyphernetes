@@ -49,7 +49,7 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 	for _, pattern := range c.Nodes {
 		props := pattern.ResourceProperties
 		if props.Kind == "" {
-			kinds, err := FindPotentialKindsIntersection(c.Relationships, q.provider)
+			kinds, err := q.potentialKinds(c.Relationships)
 			if err != nil || len(kinds) != 1 {
 				return fmt.Errorf("unable to determine kind for node %q", props.Name)
 			}

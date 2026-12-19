@@ -3,7 +3,9 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -69,7 +71,8 @@ func NewQueryExecutor(p provider.Provider) (*QueryExecutor, error) {
 	}
 
 	return &QueryExecutor{
-		provider: p,
+		provider:  p,
+		discovery: &discovery{base: GetRelationshipRules()},
 	}, nil
 }
 
@@ -144,11 +147,13 @@ func (q *QueryExecutor) Execute(ast *Expression, namespace string, opts ...Execu
 		seenEdges := make(map[string]bool)
 
 		// First pass: collect all expanded results
-		for key, value := range result.Data {
+		for _, key := range slices.Sorted(maps.Keys(result.Data)) {
+			value := result.Data[key]
 			if key == "aggregate" {
 				// Handle aggregate results separately
 				if aggMap, ok := value.(map[string]interface{}); ok {
-					for aggKey, aggValue := range aggMap {
+					for _, aggKey := range slices.Sorted(maps.Keys(aggMap)) {
+						aggValue := aggMap[aggKey]
 						// Check if this is an expanded aggregate result
 						if strings.HasPrefix(aggKey, "__exp__") {
 							// Parse the expanded aggregate key: __exp__<type>__<name>__<index>

@@ -8,6 +8,17 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func TestDescribeNamespace(t *testing.T) {
+	p, err := manifest.Load("../../examples/checks/after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs, err := (reader{p, "other"}).GetOpenAPIResourceSpecsForKind("Deployment")
+	if err != nil || len(specs["Deployment"]) > 0 {
+		t.Fatalf("unexpected fields from shop: %v, %v", specs["Deployment"], err)
+	}
+}
+
 func TestTools(t *testing.T) {
 	after, err := manifest.Load("../../examples/checks/after")
 	if err != nil {

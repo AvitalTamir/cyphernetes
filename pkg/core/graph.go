@@ -31,20 +31,26 @@ func resourceNode(alias string, resource map[string]interface{}) (Node, error) {
 	if err != nil {
 		return Node{}, err
 	}
+	if version, ok := resource["apiVersion"].(string); ok {
+		if group, _, grouped := strings.Cut(version, "/"); grouped {
+			if expected, builtin := builtinGroups[kind]; builtin && expected != group {
+				kind += "." + group
+			}
+		}
+	}
 	ns, _ := metadata["namespace"].(string)
 	return Node{Id: alias, Kind: kind, Name: name, Namespace: ns}, nil
 }
 
 func buildGraph(rows []matchRow) Graph {
 	out := Graph{Nodes: []Node{}, Edges: []Edge{}}
-	nodes := make(map[string]bool)
+	nodes := make(map[string]Node)
 	edges := make(map[Edge]bool)
 	for _, row := range rows {
 		for _, binding := range row.nodes {
 			key := binding.Key()
-			if !nodes[key] {
-				nodes[key] = true
-				out.Nodes = append(out.Nodes, binding.Node)
+			if previous, ok := nodes[key]; !ok || binding.Id < previous.Id {
+				nodes[key] = binding.Node
 			}
 		}
 		for _, edge := range row.edges {
@@ -55,6 +61,9 @@ func buildGraph(rows []matchRow) Graph {
 				edges[edge] = true
 			}
 		}
+	}
+	for _, node := range nodes {
+		out.Nodes = append(out.Nodes, node)
 	}
 	slices.SortFunc(out.Nodes, func(a, b Node) int { return strings.Compare(a.Key(), b.Key()) })
 	return out

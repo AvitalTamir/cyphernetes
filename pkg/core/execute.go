@@ -30,6 +30,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 	}
 
 	state.namespace = namespace
+	if len(ast.Clauses) == 2 {
+		state.pathPage, _ = ast.Clauses[1].(*ReturnClause)
+	}
 	executionConfigMu.Lock()
 	if AllNamespaces {
 		state.namespace = ""
@@ -156,7 +159,7 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 				}
 				foreignNode.ResourceProperties.Kind = foreignKind
 
-				var relType RelationshipType
+				var rule RelationshipRule
 				targetGVR, err := q.findGVR(node.ResourceProperties.Kind)
 				if err != nil {
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
@@ -174,24 +177,20 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 					return *results, fmt.Errorf("error finding API resource >> %s", err)
 				}
 
-				if err := q.EnsureRelationships(); err != nil {
+				rules, err := q.RelationshipRules()
+				if err != nil {
 					return *results, err
 				}
-				for _, resourceRelationship := range GetRelationshipRules() {
+				for _, resourceRelationship := range rules {
 					if (strings.EqualFold(targetGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindB)) ||
 						(strings.EqualFold(foreignGVR.Resource, resourceRelationship.KindA) && strings.EqualFold(targetGVR.Resource, resourceRelationship.KindB)) {
-						relType = resourceRelationship.Relationship
+						rule = resourceRelationship
 					}
 				}
 
-				if relType == "" {
+				if rule.Relationship == "" {
 					// no relationship type found, error out
 					return *results, fmt.Errorf("relationship type not found between %s and %s", targetGVR.Resource, foreignGVR.Resource)
-				}
-
-				rule, err := findRuleByRelationshipType(relType)
-				if err != nil {
-					return *results, fmt.Errorf("error determining relationship type >> %s", err)
 				}
 
 				// Now according to which is the node that needs to be created, we'll construct the spec from the node properties and from the relevant part of the spec that's defined in the relationship

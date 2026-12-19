@@ -52,10 +52,6 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 		return nil, nil
 	}
 
-	if err := q.EnsureRelationships(); err != nil {
-		return nil, err
-	}
-
 	// Find potential kinds for each kindless node
 	var potentialKinds []string
 	var err error
@@ -64,7 +60,7 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 		potentialKinds = mockFindPotentialKinds(relationships)
 	} else {
 		// Use real function in production
-		potentialKinds, err = FindPotentialKindsIntersection(relationships, q.provider)
+		potentialKinds, err = q.potentialKinds(relationships)
 		if err != nil {
 			return nil, fmt.Errorf("unable to determine kind for nodes in relationship >> %s", err)
 		}

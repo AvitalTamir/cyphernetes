@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"log"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -192,7 +193,9 @@ func (p *Parser) parseMatchClause() (*MatchClause, error) {
 	p.matchNodes = nodeRels.Nodes
 
 	// Track variables from the MATCH clause
-	p.trackMatchVariables(nodeRels.Nodes)
+	if err := p.trackMatchVariables(nodeRels.Nodes); err != nil {
+		return nil, err
+	}
 
 	// Validate that we don't have standalone anonymous nodes
 	if len(nodeRels.Nodes) == 1 && len(nodeRels.Relationships) == 0 {
@@ -1302,13 +1305,33 @@ func ValidateAnonymousNode(node *NodePattern, relationships []*Relationship) err
 	return fmt.Errorf("standalone anonymous node '()' is not allowed")
 }
 
-// Add after parseMatchClause
-func (p *Parser) trackMatchVariables(nodes []*NodePattern) {
+// MATCH fetches each variable once. Share its kind and selectors across
+// occurrences so a later constraint cannot be lost, even before SET or DELETE.
+func (p *Parser) trackMatchVariables(nodes []*NodePattern) error {
 	for _, node := range nodes {
-		if !node.IsAnonymous && node.ResourceProperties != nil {
-			p.matchVariables[node.ResourceProperties.Name] = node
+		props := node.ResourceProperties
+		if node.IsAnonymous || props == nil {
+			continue
 		}
+		first := p.matchVariables[props.Name]
+		if first == nil {
+			p.matchVariables[props.Name] = node
+			continue
+		}
+		bound := first.ResourceProperties
+		if bound.Kind == "" {
+			bound.Kind = props.Kind
+		} else if props.Kind != "" && !strings.EqualFold(bound.Kind, props.Kind) {
+			return fmt.Errorf("variable %q has conflicting kinds", props.Name)
+		}
+		if bound.Properties == nil {
+			bound.Properties = props.Properties
+		} else if props.Properties != nil && !reflect.DeepEqual(bound.Properties, props.Properties) {
+			return fmt.Errorf("variable %q has conflicting selectors, specify them together", props.Name)
+		}
+		node.ResourceProperties = bound
 	}
+	return nil
 }
 
 // Add new method to validate submatch patterns

@@ -2,7 +2,10 @@ package core
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
+
+	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
 )
 
 type readCounter struct {
@@ -69,5 +72,77 @@ func TestIncompletePathDoesNotLeakEdges(t *testing.T) {
 	result := executeTestQuery(t, q, "MATCH (d:Deployment)->(s:Service)->(p:Pod) RETURN d, s, p")
 	if len(result.Graph.Nodes)+len(result.Graph.Edges) != 0 {
 		t.Fatalf("incomplete path in graph: %v", result.Graph)
+	}
+}
+
+func TestRepeatedVariableSelector(t *testing.T) {
+	p := newHardeningProvider()
+	q, _ := NewQueryExecutor(p)
+	const match = `MATCH (s:Service)->(p:Pod), (s:Service {name: "svc-b"})->(d:Deployment) `
+	ast, err := ParseReadOnly(match + "RETURN s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan, err := q.Explain(ast); err != nil || plan.Steps[0].Nodes[0].FieldSelector != "metadata.name=svc-b" {
+		t.Fatalf("plan %v, err %v", plan, err)
+	}
+	executeTestQuery(t, q, match+"DELETE s")
+	if len(p.deletes) != 1 || p.deletes[0] != "Service/default/svc-b" {
+		t.Fatalf("unexpected deletes %v", p.deletes)
+	}
+}
+
+func TestStableWatchResults(t *testing.T) {
+	p, err := manifest.Load("../../docs/static/playground/shop.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	for _, query := range []string{
+		"MATCH (s:Service)->(p:Pod)->(s2:Service) RETURN s.metadata.name",
+		"MATCH (s:Service)->(other) RETURN other.metadata.name",
+	} {
+		ast, err := ParseReadOnly(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := q.Execute(ast, "shop")
+		if err != nil || len(want.Graph.Edges) == 0 {
+			t.Fatalf("empty query result %v, err %v", want, err)
+		}
+		for range 10 {
+			if got, err := q.Execute(ast, "shop"); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("unchanged query %q returned %v then %v, err %v", query, want, got, err)
+			}
+		}
+	}
+}
+
+func TestServiceInCustomGroup(t *testing.T) {
+	p, err := manifest.Parse([]byte(`
+apiVersion: v1
+kind: Service
+metadata: {name: web}
+---
+apiVersion: foo.example/v1
+kind: Service
+metadata: {name: web}
+spec: {selector: {app: web}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: backend, labels: {app: web}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	result := executeTestQuery(t, q, "MATCH (s:services.foo.example)-[*1]->(p:Pod) RETURN p")
+	if len(result.Graph.Edges) != 0 {
+		t.Fatalf("custom Service inherited core edges %v", result.Graph)
+	}
+	result = executeTestQuery(t, q, "MATCH (s:services.foo.example), (c:core.services) RETURN s, c")
+	if len(result.Graph.Nodes) != 2 {
+		t.Fatalf("expected both Services, got %v", result.Graph)
 	}
 }

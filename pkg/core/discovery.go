@@ -16,6 +16,7 @@ type discovery struct {
 	base  []RelationshipRule
 	pairs map[[2]string][]RelationshipRule
 	full  []RelationshipRule
+	kinds map[string][]string
 }
 
 // EnsureRelationships loads every API group's rules for kindless patterns and
@@ -34,8 +35,19 @@ func (q *QueryExecutor) EnsureRelationships() error {
 	if err != nil {
 		return err
 	}
-	d.full = indexRelationships(specs, q.provider, d.base)
+	d.full, d.kinds = indexRelationships(specs, q.provider, d.base)
 	return nil
+}
+
+// RelationshipRules returns the full rule list for this provider.
+func (q *QueryExecutor) RelationshipRules() ([]RelationshipRule, error) {
+	if q == nil || q.discovery == nil {
+		return GetRelationshipRules(), nil
+	}
+	if err := q.EnsureRelationships(); err != nil {
+		return nil, err
+	}
+	return q.discovery.full, nil
 }
 
 // Prefer explicit rules consistently, even after an unrelated wildcard query.

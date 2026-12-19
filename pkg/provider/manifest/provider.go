@@ -268,8 +268,16 @@ func (p *Provider) GetK8sResources(kind, fieldSelector, labelSelector, namespace
 
 // Use observed fields for relationship discovery without fetching an OpenAPI schema.
 func (p *Provider) GetOpenAPIResourceSpecs() (map[string][]string, error) {
+	return p.ObservedFields(""), nil
+}
+
+// ObservedFields derives field paths from resources visible in this namespace.
+func (p *Provider) ObservedFields(namespace string) map[string][]string {
 	observed := make(map[string]map[string]bool)
 	for _, obj := range p.objects {
+		if ns, _ := obj["metadata"].(object)["namespace"].(string); namespace != "" && ns != "" && ns != namespace {
+			continue
+		}
 		kind := obj["kind"].(string)
 		if observed[kind] == nil {
 			observed[kind] = make(map[string]bool)
@@ -280,7 +288,7 @@ func (p *Provider) GetOpenAPIResourceSpecs() (map[string][]string, error) {
 	for kind, paths := range observed {
 		specs[kind] = slices.Sorted(maps.Keys(paths))
 	}
-	return specs, nil
+	return specs
 }
 
 func collectFields(paths map[string]bool, path string, value any) {

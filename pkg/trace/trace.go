@@ -34,6 +34,7 @@ type trace struct {
 	namespace string
 	nodes     map[core.Node]bool
 	pods      map[string]types.UID
+	services  []core.Node
 }
 
 // Run follows ingress/NAME or service/NAME in one namespace. A failed read
@@ -55,6 +56,10 @@ func Run(p provider.Provider, namespace, target string) (Report, error) {
 		t.ingress(name)
 	} else {
 		t.service(t.node("Service", name))
+	}
+	// An endpoint can target a Pod selected by a later Ingress backend.
+	for _, service := range t.services {
+		t.endpoints(service)
 	}
 	t.Query = fmt.Sprintf("MATCH %s->(e:EndpointSlice {namespace: %q})->(p:Pod {namespace: %q}) RETURN s.metadata.name, e.endpoints, p.metadata.name, p.status.conditions", pattern, namespace, namespace)
 	if len(t.pods) != 0 {
@@ -174,7 +179,7 @@ func (t *trace) service(n core.Node) {
 			t.readiness(p, pod.Status.Conditions)
 		}
 	}
-	t.endpoints(n)
+	t.services = append(t.services, n)
 }
 
 func (t *trace) endpoints(n core.Node) {

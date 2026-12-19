@@ -139,3 +139,39 @@ func TestVariablePathReads(t *testing.T) {
 		t.Fatalf("expected denied list instead of a partial path result, got %v", err)
 	}
 }
+
+func TestVariablePathLimit(t *testing.T) {
+	// Four Services selecting the same 15 Pods produce 65,520 five-hop paths.
+	var docs strings.Builder
+	for i := range 4 {
+		fmt.Fprintf(&docs, "---\napiVersion: v1\nkind: Service\nmetadata: {name: s%d}\nspec: {selector: {app: shop}}\n", i)
+	}
+	for i := range 15 {
+		fmt.Fprintf(&docs, "---\napiVersion: v1\nkind: Pod\nmetadata: {name: p%02d, labels: {app: shop}}\n", i)
+	}
+	p, err := manifest.Parse([]byte(docs.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	const deep = "MATCH (s:Service)-[*5]->(p:Pod) RETURN p.metadata.name AS name"
+	result := executeTestQuery(t, q, deep+" SKIP 1 LIMIT 1")
+	if len(result.Graph.Edges) != 5 {
+		t.Fatalf("expected one path, got %v", result.Graph)
+	}
+	ast, err := ParseReadOnly(deep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "path traversal exceeded") {
+		t.Fatalf("expected a traversal error, got %v", err)
+	}
+
+	const short = "MATCH (s:Service)-[*1]->(p:Pod) RETURN "
+	result = executeTestQuery(t, q, short+"p.metadata.name AS name ORDER BY name DESC LIMIT 1")
+	assertFirstValue(t, result, "p", "name", "p14")
+	result = executeTestQuery(t, q, short+"COUNT {p} AS total LIMIT 1")
+	if result.Data["aggregate"].(map[string]any)["total"] != 15 {
+		t.Fatalf("LIMIT truncated aggregate: %v", result.Data)
+	}
+}

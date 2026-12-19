@@ -42,6 +42,21 @@ func (q *QueryExecutor) pathRoutes(target string, maxHops int) []map[string][]st
 	return routes
 }
 
+// Bound the work even when no complete paths reach the destination.
+const maxPathSteps = 50_000
+
+// Unordered pages only need the first SKIP + LIMIT paths. Sorting and
+// aggregates require the complete set of matches.
+func pathPageSize(ret *ReturnClause) int {
+	if ret == nil || ret.Limit == nil || len(ret.OrderBy) > 0 || slices.ContainsFunc(ret.Items, func(item *ReturnItem) bool { return item.Aggregate != "" }) {
+		return -1
+	}
+	if ret.Skip != nil && *ret.Limit > 0 {
+		return *ret.Skip + *ret.Limit
+	}
+	return *ret.Limit
+}
+
 type pathLink struct {
 	node *binding
 	edge Edge
@@ -51,7 +66,8 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 	left, right := rel.LeftNode.ResourceProperties, rel.RightNode.ResourceProperties
 	starts, _ := state.getResources(left.Name)
 	ends, _ := state.getResources(right.Name)
-	if len(starts) == 0 || len(ends) == 0 || left.Name == right.Name {
+	pageSize := pathPageSize(state.pathPage)
+	if pageSize == 0 || len(starts) == 0 || len(ends) == 0 || left.Name == right.Name {
 		return nil, nil
 	}
 	start, err := q.findGVR(left.Kind)
@@ -62,13 +78,14 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 	if err != nil {
 		return nil, err
 	}
-	routes := q.pathRoutes(end.Resource, rel.MaxHops)
+	routes := q.pathRoutes(ruleResource(end), rel.MaxHops)
 
 	// Intermediate lists are unfiltered, even when the same kind also
 	// appears as a filtered endpoint. Keep lists and links local to this query.
 	intermediate := make(map[string]*NodePattern)
 	links := make(map[[2]*NodePattern]map[string][]pathLink)
 	var rows []matchRow
+	steps := 0
 	var walk func(*NodePattern, string, int, []*binding, []Edge) error
 	walk = func(from *NodePattern, kind string, hops int, trail []*binding, edges []Edge) error {
 		if hops == 0 {
@@ -100,10 +117,14 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 				links[key] = index
 			}
 			for _, link := range links[key][trail[len(trail)-1].Key()] {
+				steps++
+				if steps > maxPathSteps {
+					return fmt.Errorf("path traversal exceeded %d steps, narrow the endpoints or hop range", maxPathSteps)
+				}
 				if slices.ContainsFunc(trail, func(b *binding) bool { return b.Key() == link.edge.From }) {
 					continue
 				}
-				if err := walk(to, next, hops-1, append(trail, link.node), append(edges, link.edge)); err != nil {
+				if err := walk(to, next, hops-1, append(trail, link.node), append(edges, link.edge)); err != nil || len(rows) == pageSize {
 					return err
 				}
 			}
@@ -113,8 +134,11 @@ func (q *QueryExecutor) variablePaths(rel *Relationship, state *executionState, 
 	for hops := rel.MinHops; hops <= rel.MaxHops; hops++ {
 		for _, resource := range starts {
 			node, _ := resourceNode(left.Name, resource)
-			if err := walk(rel.LeftNode, start.Resource, hops, []*binding{objects[node]}, nil); err != nil {
+			if err := walk(rel.LeftNode, ruleResource(start), hops, []*binding{objects[node]}, nil); err != nil {
 				return nil, err
+			}
+			if len(rows) == pageSize {
+				return rows, nil
 			}
 		}
 	}

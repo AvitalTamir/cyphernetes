@@ -142,7 +142,7 @@ func (q *QueryExecutor) planPattern(clause string, nodes []*NodePattern, rels []
 		if err != nil {
 			return PlanStep{}, err
 		}
-		node := PlannedNode{Variable: props.Name, Resource: gvr.Resource, APIVersion: gvr.GroupVersion().String(), Selectors: selectors}
+		node := PlannedNode{Variable: props.Name, Resource: ruleResource(gvr), APIVersion: gvr.GroupVersion().String(), Selectors: selectors}
 		if previous, found := known[props.Name]; found {
 			if previous.Resource != node.Resource || previous.APIVersion != node.APIVersion {
 				return PlanStep{}, fmt.Errorf("variable %q has conflicting kinds", props.Name)
@@ -206,9 +206,9 @@ func (q *QueryExecutor) Describe(kind string) (KindDescription, error) {
 	d.Fields = slices.Compact(d.Fields)
 	for _, rule := range GetRelationshipRules() {
 		other := rule.KindA
-		if rule.KindA == gvr.Resource {
+		if rule.KindA == ruleResource(gvr) {
 			other = rule.KindB
-		} else if rule.KindB != gvr.Resource {
+		} else if rule.KindB != ruleResource(gvr) {
 			continue
 		}
 		if _, err := q.findGVR(other); err != nil && other != "*" {

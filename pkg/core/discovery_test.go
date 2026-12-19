@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
 )
 
 type discoveryCounter struct {
@@ -30,11 +32,8 @@ func (p *discoveryCounter) GetOpenAPIResourceSpecs() (map[string][]string, error
 }
 
 func TestLazyDiscovery(t *testing.T) {
-	oldRules, oldKinds := relationshipRules, potentialKindsCache
-	defer func() { relationshipRules, potentialKindsCache = oldRules, oldKinds }()
 	p := &discoveryCounter{hardeningProvider: newHardeningProvider(), fail: true}
 	q, _ := NewQueryExecutor(p)
-	q.discovery = &discovery{base: GetRelationshipRules()}
 	executeTestQuery(t, q, "MATCH (s:Service) WHERE NOT (s)->(:Pod) RETURN s.metadata.name")
 	executeTestQuery(t, q, "MATCH (s:Service)->(p:Pod) RETURN p.metadata.name")
 	if p.full != 0 || len(p.kinds) != 0 {
@@ -81,5 +80,26 @@ func TestLazyDiscovery(t *testing.T) {
 	}
 	if _, err := q.relationshipRule("pods", "secrets"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDiscoveryPerProvider(t *testing.T) {
+	executor := func(spec string) *QueryExecutor {
+		p, err := manifest.Parse([]byte("apiVersion: v1\nkind: ServiceAccount\nmetadata: {name: runner}\n---\napiVersion: v1\nkind: Pod\nmetadata: {name: job}\nspec: " + spec))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, _ := NewQueryExecutor(p)
+		return q
+	}
+	with, without := executor("{serviceAccountName: runner}"), executor("{}")
+	result := executeTestQuery(t, with, "MATCH (p:Pod)->(a:ServiceAccount) RETURN a.metadata.name")
+	assertFirstValue(t, result, "a", "name", "runner")
+	const query = "MATCH (p:Pod)->(other) RETURN other.metadata.name"
+	for _, q := range []*QueryExecutor{with, without, with} {
+		result := executeTestQuery(t, q, query)
+		if (len(result.Graph.Edges) == 1) != (q == with) {
+			t.Fatalf("unexpected discovered relationships %v", result.Graph)
+		}
 	}
 }
