@@ -94,15 +94,40 @@ func TestTraceIndependentBackends(t *testing.T) {
 apiVersion: v1
 kind: List
 items:
-- {apiVersion: networking.k8s.io/v1, kind: Ingress, metadata: {name: web}, spec: {defaultBackend: {service: {name: external}}, rules: [{http: {paths: [{path: /api, backend: {service: {name: api}}}, {path: /api-two, backend: {service: {name: api}}}, {path: /old, backend: {service: {name: old}}}]}}]}}
+- apiVersion: networking.k8s.io/v1
+  kind: Ingress
+  metadata: {name: web}
+  spec:
+    defaultBackend: {service: {name: external}}
+    rules:
+    - http:
+        paths:
+        - {path: /api, backend: {service: {name: api}}}
+        - {path: /api-two, backend: {service: {name: api}}}
+        - {path: /old, backend: {service: {name: old}}}
 - {apiVersion: v1, kind: Service, metadata: {name: external}}
 - {apiVersion: v1, kind: Service, metadata: {name: api}, spec: {selector: {app: api}}}
 - {apiVersion: v1, kind: Service, metadata: {name: old}, spec: {selector: {app: old}}}
-- {apiVersion: discovery.k8s.io/v1, kind: EndpointSlice, metadata: {name: outside, labels: {kubernetes.io/service-name: external}}, endpoints: [{conditions: {ready: true}}]}
-- {apiVersion: discovery.k8s.io/v1, kind: EndpointSlice, metadata: {name: inside, labels: {kubernetes.io/service-name: api}}, endpoints: [{conditions: {}}]}
-- {apiVersion: v1, kind: Pod, metadata: {name: web, uid: current, labels: {app: api}}, status: {conditions: [{type: Ready, status: "True"}]}}
-- {apiVersion: v1, kind: Pod, metadata: {name: old, namespace: other, labels: {app: old}}}
-- {apiVersion: v1, kind: Event, metadata: {name: stale}, involvedObject: {kind: Pod, name: web, uid: old}, type: Warning}
+- apiVersion: discovery.k8s.io/v1
+  kind: EndpointSlice
+  metadata: {name: outside, labels: {kubernetes.io/service-name: external}}
+  endpoints: [{conditions: {ready: true}}]
+- apiVersion: discovery.k8s.io/v1
+  kind: EndpointSlice
+  metadata: {name: inside, labels: {kubernetes.io/service-name: api}}
+  endpoints: [{conditions: {}}]
+- apiVersion: v1
+  kind: Pod
+  metadata: {name: web, uid: current, labels: {app: api}}
+  status: {conditions: [{type: Ready, status: "True"}]}
+- apiVersion: v1
+  kind: Pod
+  metadata: {name: old, namespace: other, labels: {app: old}}
+- apiVersion: v1
+  kind: Event
+  metadata: {name: stale}
+  involvedObject: {kind: Pod, name: web, uid: old}
+  type: Warning
 `))
 	if err != nil {
 		t.Fatal(err)
