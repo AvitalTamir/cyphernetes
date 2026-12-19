@@ -1,41 +1,20 @@
-# Website
+# Cyphernetes documentation
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+Use Node.js 22, Go 1.24 or later and Make. From this directory, run `npm ci`, then `npm start` to develop or `npm run build` to produce the static site in `build/`.
 
-### Installation
+Start, build and deploy first build the browser engine with `make -C .. playground`. Run that target again after editing Go code during development. The page loads a worker, the matching Go runtime and the compiled module from `static/playground/`. Generated files stay out of Git. The editable example is `static/playground/shop.yaml`.
 
-```
-$ yarn
-```
+## Website examples
 
-### Local Development
+The homepage diagram and agent instructions use the playground's `#preview` challenge. The Ocean illustration shows the separate `examples/trace/shop.yaml` snapshot. From the repository root, run `make playground && node docs/scripts/test-playground.mjs` to test the worker.
 
-```
-$ yarn start
-```
+Regenerate both GIFs and their still frames from the actual query and check results with the following commands. The generator needs Menlo or DejaVu Sans Mono. The site itself serves static media and local fonts.
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
-
-### Build
-
-```
-$ yarn build
+```bash
+tools=$(mktemp -d)
+npm install --prefix "$tools" @resvg/resvg-js@2.6.2 gifenc@1.0.3
+go build -o "$tools/cyphernetes" ./cmd/cyphernetes
+NODE_PATH="$tools/node_modules" node docs/scripts/demos.cjs "$tools/cyphernetes"
 ```
 
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-### Deployment
-
-Using SSH:
-
-```
-$ USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```
-$ GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+The agent demo displays the graph returned by `explain_relationship` using the equivalent CLI `--graph` output. The CI demo runs both the passing and intentionally failing checks in `examples/checks`.

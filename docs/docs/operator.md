@@ -1,72 +1,50 @@
 ---
-sidebar_position: 5
+sidebar_position: 8
 ---
 
 # Operator
 
-Cyphernetes is available as a Kubernetes Operator that can be used to define child operators on-the-fly.
-
-## Usage
-
-The cyphernetes-operator watches for CustomResourceDefinitions (CRDs) of type `DynamicOperator` and sets up watches on the specified Kubernetes resources.
-When a change is detected, the operator executes the Cypher queries and updates the resources accordingly.
-
-Here is a simple example of a DynamicOperator that sets the ingress class name to "inactive" when the deployment has 0 replicas and to "active" when the deployment has more than 0 replicas:
-```yaml
-apiVersion: cyphernetes-operator.cyphernet.es/v1
-kind: DynamicOperator
-metadata:
-  name: ingress-activator-operator
-spec:
-  resourceKind: deployments
-  namespace: default
-  onUpdate: |
-    MATCH (d:Deployment {name: "{{$.metadata.name}}"})->(s:Service)->(i:Ingress)
-    WHERE d.spec.replicas = 0
-    SET i.spec.ingressClassName = "inactive";
-    MATCH (d:Deployment {name: "{{$.metadata.name}}"})->(s:Service)->(i:Ingress)
-    WHERE d.spec.replicas > 0
-    SET i.spec.ingressClassName = "active";
-```
-
-In addition to the `onUpdate` field, the operator also supports the `onCreate` and `onDelete` fields.
+The controller watches `DynamicOperator` resources. Each one names a kind to watch and supplies queries for `onCreate`, `onUpdate` or `onDelete`. The controller runs those queries with its own service account.
 
 ## Installation
 
-The operator can be installed either using helm, or using the Cyphernetes CLI.
-
 ### Helm
 
-To install the operator using helm, run the following command:
-```bash
-helm pull oci://ghcr.io/avitaltamir/cyphernetes/cyphernetes-operator
-tar -xvf cyphernetes-operator-*.tgz
-cd cyphernetes-operator
-helm upgrade --install cyphernetes-operator . --namespace cyphernetes-operator --create-namespace
-```
+Review `managedKinds` and `extraPermissions` in the chart values. The chart in this repository watches Deployments and includes permissions to read Services and patch Ingresses.
 
-Make sure to edit the values.yaml file and configure the operator's RBAC rules.
-By default, the operator will have no permissions and will not be able to watch any resources.
+```bash
+chart=oci://ghcr.io/avitaltamir/cyphernetes/cyphernetes-operator
+helm show values "$chart" > values.yaml
+# Edit values.yaml for the kinds and operations your queries need.
+helm upgrade --install cyphernetes-operator "$chart" -f values.yaml \
+  --namespace cyphernetes-operator --create-namespace
+```
 
 ### Cyphernetes CLI
 
-Alternatively, you can install the operator using the Cyphernetes CLI - this is meant for development and testing purposes:
+For a development cluster, the CLI installs the controller in `cyphernetes-system`. Each `--kind` grants cluster-wide read and write permissions for that resource. For example, to watch Pods, run
+
 ```bash
-cyphernetes operator deploy
+cyphernetes operator deploy --kind Pod
 ```
-(or to remove):
-```bash
-cyphernetes operator remove
-```
+
+`cyphernetes operator remove` removes the CLI installation, including its namespace and CRD.
 
 ## Using the operator
 
-To start watching resources, you need to provision your first `DynamicOperator` resource.
+Generate a manifest for a Pod watcher without applying it.
+
+```bash
+cyphernetes operator create pod-watcher --on-create 'MATCH (p:Pod {name: "{{$.metadata.name}}"}) RETURN p.status.phase'
+```
+
+For the Helm configuration above, this example watches Deployment updates in `default`. The controller substitutes the changed Deployment’s name in each query. A Service selector connects the Deployment to the Ingress. The queries set the Ingress class to `inactive` at zero desired replicas and `active` otherwise. Use class names that exist in your cluster.
+
 ```yaml
 apiVersion: cyphernetes-operator.cyphernet.es/v1
 kind: DynamicOperator
 metadata:
-  name: ingress-activator-operator
+  name: ingress-activator
   namespace: default
 spec:
   resourceKind: deployments
@@ -78,43 +56,10 @@ spec:
     MATCH (d:Deployment {name: "{{$.metadata.name}}"})->(s:Service)->(i:Ingress)
     WHERE d.spec.replicas > 0
     SET i.spec.ingressClassName = "active";
-```
-
-The operator will now watch the `deployments` resource in the `default` namespace and update the ingress class name accordingly.
-In addition to the `onUpdate` field, the operator also supports the `onCreate` and `onDelete` fields.
-
-You can easily template `DynamicOperator` resources using the cyphernetes cli:
-```bash
-cyphernetes operator create my-operator --on-create "MATCH (n) RETURN n" | kubectl apply -f -
 ```
 
 ## Dry-run mode
 
-A `DynamicOperator` can be created in dry-run mode by setting `dryRun: true` (it defaults to `false`).
-In dry-run mode the operator still watches the target resource and evaluates the
-`onCreate`/`onUpdate`/`onDelete` queries, but every mutation is sent to the Kubernetes API
-with the dry-run option, so **nothing is actually persisted**. The operator also skips its own
-side effects in this mode (it does not add finalizers or owner references to your resources).
+Before using dry run, verify that the installed controller supports it and that `kubectl explain dynamicoperator.spec.dryRun` lists the field. Older CRDs can drop unknown fields.
 
-This lets you preview what an operator *would* do — visible in the operator logs as
-`Dry run mode: would create/patch/delete ...` — before enabling it for real.
-
-```yaml
-apiVersion: cyphernetes-operator.cyphernet.es/v1
-kind: DynamicOperator
-metadata:
-  name: ingress-activator-operator
-  namespace: default
-spec:
-  resourceKind: deployments
-  namespace: default
-  dryRun: true # preview only; no changes are persisted
-  onUpdate: |
-    MATCH (d:Deployment {name: "{{$.metadata.name}}"})->(s:Service)->(i:Ingress)
-    WHERE d.spec.replicas = 0
-    SET i.spec.ingressClassName = "inactive";
-```
-
-To make the operator apply changes for real, remove the `dryRun` field or set it to `false`.
-
-
+Set `spec.dryRun: true` on the `DynamicOperator` to preview query writes. Kubernetes checks the requests without persisting the changes. The controller skips adding finalizers and owner references. Omitting the flag enables writes.

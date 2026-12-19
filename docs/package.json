@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
+    "prestart": "make -C .. playground",
     "start": "docusaurus start",
+    "prebuild": "make -C .. playground",
     "build": "docusaurus build",
     "swizzle": "docusaurus swizzle",
+    "predeploy": "make -C .. playground",
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",

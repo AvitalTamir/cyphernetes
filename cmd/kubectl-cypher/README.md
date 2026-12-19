@@ -151,3 +151,5 @@ https://cyphernet.es
 ## License
 
 Apache 2.0 - See [LICENSE](../../LICENSE) for details. 
+
+Use `kubectl cypher -f rendered.yaml 'MATCH (s:Service) RETURN s.metadata.name'` to read local manifests without contacting Kubernetes. Use `-f -` for stdin. Offline queries are read-only and include all namespaces by default.
