@@ -76,7 +76,7 @@ MATCH (d:Deployment {name: "coredns", namespace: "kube-system"})
 RETURN d.spec.replicas
 ```
 
-The result keys are `staging_d` and `production_d`. File queries, the playground, MCP, `EXPLAIN`, `--watch` and automatic refresh in the web client reject `IN`.
+The result keys are `staging_d` and `production_d`. File queries, the playground, MCP, `EXPLAIN` and automatic refresh in the web client reject `IN`.
 
 ## Advanced pattern matching
 
@@ -175,7 +175,7 @@ MATCH (d:Deployment {name: "catalog"})->(x)
 RETURN x.kind, x.metadata.name
 ```
 
-Kindless matches can trigger [full schema discovery](./cli.md#startup-and-discovery). In a simple `MATCH … RETURN` like this one, the query fetches the named Deployment once and reuses it across related kinds. The next query or watch poll fetches fresh objects. Each kindless node must connect to a typed node. Two adjacent kindless nodes and pattern filters in a kindless query are unsupported.
+Kindless matches can trigger [full schema discovery](./cli.md#startup-and-discovery). In a simple `MATCH … RETURN` like this one, the query fetches the named Deployment once and reuses it across related kinds. Each new query fetches fresh objects. Each kindless node must connect to a typed node. Two adjacent kindless nodes and pattern filters in a kindless query are unsupported.
 
 ### Anonymous nodes
 
@@ -227,15 +227,13 @@ Each bounded query can examine up to 50,000 candidate edges. If the search excee
 
 Use one bounded relationship between two typed nodes in a read-only query. To specify the intermediate kinds or use `OPTIONAL MATCH`, write each hop explicitly.
 
-## Explain and watch
+## Explain a query
 
 Prefix a read query with `EXPLAIN` to see the kinds, selectors, relationships, filters and return fields without listing objects.
 
 ```graphql
 EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
 ```
-
-To follow changes, keep the original `MATCH` query and use [`--watch` in the CLI](./cli.md#watch-a-query) or [auto-refresh in the web client](./web-client/queries.md#refresh-a-live-query).
 
 ## Mutating the graph
 

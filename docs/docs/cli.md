@@ -52,21 +52,6 @@ cyphernetes query -f docs/static/playground/shop.yaml \
 
 `EXPLAIN` shows the plan without listing resources. Here the Deployment's Pod template labels must contain every entry in the Service selector. To see which objects match, remove `EXPLAIN` and pass `--graph`. The shell also accepts `EXPLAIN`.
 
-## Watch a query
-
-Pass `--watch` to `cyphernetes query` or `kubectl cypher`. Both commands print the first result as one JSON line, then print a new line only when the result changes. Press **Ctrl+C** to stop.
-
-```bash
-cyphernetes query -n shop --watch 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
-kubectl cypher -n shop --watch --interval 5s 'MATCH (p:Pod) RETURN p.metadata.name, p.status.phase'
-```
-
-The CLI waits two seconds between reads by default. Set `--interval` to a positive duration to change the delay. Polling can miss changes between reads. It does not use the Kubernetes Watch API.
-
-Use `-f PATH` to reread a file or directory on each poll. `--watch` requires a read-only query and JSON output. It rejects stdin, `IN` and `EXPLAIN`.
-
-The [web client](./web-client/queries.md#refresh-a-live-query) can refresh queries on live clusters. The interactive shell, playground and MCP run each query once.
-
 ## Trace an Ingress or Service
 
 [Trace a broken route](./trace.md) with `cyphernetes trace ingress/shop -n production`. Use `--json` for findings, the graph and a follow-up query.
