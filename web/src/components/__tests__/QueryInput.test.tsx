@@ -41,6 +41,18 @@ describe('QueryInput Component', () => {
     expect(mockOnSubmit).toHaveBeenCalledWith('MATCH (n) RETURN n', null);
   });
 
+  test('uses textarea offsets for selected text from a CRLF runbook', () => {
+    const onSubmit = vi.fn();
+    const last = 'MATCH (d:Deployment) RETURN d.metadata.name';
+    const query = '// note\r\nMATCH (s:Service) RETURN s;\r\n' + last;
+    render(<QueryInput value={query} onSubmit={onSubmit} isLoading={false} queryStatus={null}
+      isHistoryModalOpen={false} setIsHistoryModalOpen={() => {}} isPanelOpen runbook />);
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    field.setSelectionRange(field.value.indexOf(last), field.value.length);
+    fireEvent.click(screen.getByText('Run query'));
+    expect(onSubmit).toHaveBeenCalledWith(query, last);
+  });
+
   test('disables submit button when loading', () => {
     render(
       <QueryInput

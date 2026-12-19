@@ -19,6 +19,7 @@ vi.mock('../components/QueryInput', () => ({
     <button onClick={() => onTrace('ingress/shop')}>Trace</button>
     <button onClick={() => onChange('MATCH (a:Service) RETURN a; MATCH (b:Pod) RETURN b', true)}>Load</button>
     <button onClick={() => onSubmit('WATCH MATCH (p:Pod) RETURN p')}>Watch</button>
+    <button onClick={() => onSubmit('MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) RETURN s, p')}>Optional</button>
     {watching && <button onClick={onStop}>Stop</button>}
     <output>{value}</output>
     <button onClick={() => {
@@ -165,6 +166,15 @@ describe('App Component', () => {
     expect(results.textContent).not.toContain('dev');
   });
 
+  test('inspection keeps optional projections aligned', async () => {
+    const rows = {s: [{name: 'checkout'}, {name: 'catalog'}], p: [null, {name: 'api'}]};
+    vi.mocked(executeQuery).mockResolvedValue({result: JSON.stringify(rows), graph: ''});
+    render(<App />);
+    await act(async () => fireEvent.click(screen.getByText('Optional')));
+    fireEvent.mouseEnter(screen.getByTestId('mock-graph-visualization'));
+    expect(JSON.parse(screen.getByTestId('results-display').textContent!)).toEqual(rows);
+  });
+
   test('shows a trace, expands without replaying the editor and keeps both graphs', async () => {
     vi.mocked(loadTrace).mockResolvedValue({
       query: 'MATCH (i:Ingress) RETURN i', findings: [{message: 'Service not found'}],
@@ -199,10 +209,12 @@ describe('App Component', () => {
   test('only schedules another read after the previous one finishes and stops on demand', async () => {
     vi.useFakeTimers();
     try {
-      vi.mocked(executeQuery).mockResolvedValue({result: '{}', graph: '', watch: true});
+      vi.mocked(executeQuery).mockResolvedValue({result: '{"p":[{"name":"api"},{"name":"other"}]}', graph: '', watch: true});
       render(<App />);
       await act(async () => fireEvent.click(screen.getByText('Watch')));
+      fireEvent.mouseEnter(screen.getByTestId('mock-graph-visualization'));
       await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(JSON.parse(screen.getByTestId('results-display').textContent!)).toEqual({p: [{name: 'api'}]});
       expect(executeQuery).toHaveBeenCalledTimes(2);
       fireEvent.click(screen.getByText('Stop'));
       await act(async () => { await vi.advanceTimersByTimeAsync(5000); });

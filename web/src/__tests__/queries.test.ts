@@ -1,7 +1,15 @@
 import { describe, test, expect } from 'vitest';
-import { splitQueries } from '../utils/queries';
+import { appendQuery, splitQueries } from '../utils/queries';
 
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+test('expansion preserves comments and turns WATCH into a replayable step', () => {
+  const text = '// note\n  WATCH MATCH (s:Service) RETURN s // first step';
+  const next = 'MATCH (s:Service)->(p:Pod) RETURN p';
+  const expanded = appendQuery(text, next);
+  expect(expanded).toBe('// note\n  MATCH (s:Service) RETURN s; // first step\n' + next);
+  expect(splitQueries(expanded)).toEqual(['MATCH (s:Service) RETURN s', next]);
+});
 
 describe('splitQueries', () => {
   test('returns a single query unchanged', () => {

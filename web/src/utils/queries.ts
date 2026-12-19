@@ -13,7 +13,10 @@
  * this only needs to keep the client-side split honest. An unterminated `/*` is
  * left verbatim and ends splitting, so the backend surfaces the syntax error.
  */
-export function splitQueries(text: string): string[] {
+function scanQueries(text: string) {
+  const watches: number[] = [];
+  let end = 0;
+  let start = true;
   const queries: string[] = [];
   let current = '';
   let i = 0;
@@ -38,6 +41,8 @@ export function splitQueries(text: string): string[] {
         i++;
         if (ch === quote) break;
       }
+      end = i;
+      start = false;
       continue;
     }
 
@@ -69,14 +74,33 @@ export function splitQueries(text: string): string[] {
       queries.push(current);
       current = '';
       i++;
+      end = i;
+      start = true;
       continue;
     }
 
+    if (/\S/.test(c)) {
+      if (start && /^WATCH\b/i.test(text.slice(i))) watches.push(i);
+      start = false;
+      end = i + 1;
+    }
     // Flatten newlines to spaces; copy everything else.
     current += c === '\n' ? ' ' : c;
     i++;
   }
   queries.push(current);
 
-  return queries.map((q) => q.trim()).filter((q) => q.length > 0);
+  return { queries, watches, end };
+}
+
+export function splitQueries(text: string): string[] {
+  return scanQueries(text).queries.map(q => q.trim()).filter(Boolean);
+}
+
+// Keep comments and formatting when turning a watched query into a runbook.
+export function appendQuery(text: string, query: string) {
+  const { watches, end } = scanQueries(text);
+  if (end && text[end - 1] !== ';') text = text.slice(0, end) + ';' + text.slice(end);
+  for (const pos of watches.reverse()) text = text.slice(0, pos) + text.slice(pos).replace(/^WATCH\s*/i, '');
+  return text.trimEnd() ? text.trimEnd() + '\n' + query : query;
 }

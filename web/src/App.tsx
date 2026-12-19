@@ -1,10 +1,10 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import ThemePicker, { savedTheme } from './components/ThemePicker';
 import QueryInput from './components/QueryInput';
 import ResultsDisplay from './components/ResultsDisplay';
 import GraphVisualization, { GraphNode } from './components/GraphVisualization';
 import { executeQuery, loadTrace, QueryResponse } from './api/queryApi';
-import { splitQueries } from './utils/queries';
+import { appendQuery, splitQueries } from './utils/queries';
 import './App.css';
 
 interface QueryStatus {
@@ -35,8 +35,8 @@ function combine(results: QueryResponse[]): QueryResponse {
 }
 
 function App() {
-  const [originalQueryResult, setOriginalQueryResult] = useState<QueryResponse | null>(null);
-  const [filteredResult, setFilteredResult] = useState<string | null>(null);
+  const [originalQueryResult, setOriginalQueryResult] = useState<(QueryResponse & { optional?: boolean }) | null>(null);
+  const [highlightedNodes, setHighlightedNodes] = useState<Set<GraphNode>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
@@ -67,14 +67,6 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (originalQueryResult && originalQueryResult.result) {
-      const resultData = JSON.parse(originalQueryResult.result);
-      const filteredData = filterResults(resultData);
-      setFilteredResult(JSON.stringify(filteredData, null, 2));
-    }
-  }, [filterManagedFields, originalQueryResult]);
-
   const stop = useCallback(() => {
     request.current++;
     window.clearTimeout(timer.current);
@@ -95,6 +87,7 @@ function App() {
     try {
       const report = await loadTrace(target);
       if (request.current !== id) return;
+      graphRef.current?.resetGraph();
       setEditor(report.query.replaceAll('->', '\n  ->').replace(' RETURN ', '\nRETURN '));
       setIsPanelOpen(true);
       setQueryStatus(null);
@@ -134,7 +127,7 @@ function App() {
         if (expand && originalQueryResult) {
           result.graph = combine([originalQueryResult, result]).graph;
         }
-        setOriginalQueryResult(result);
+        setOriginalQueryResult({ ...result, optional: queries.some(q => /\bOPTIONAL\s+MATCH\b/i.test(q)) });
         setQueryStatus({numQueries: queries.length, status: 'succeeded', time: (performance.now() - start) / 1000});
         if (result.watch) {
           setWatching(true);
@@ -145,7 +138,6 @@ function App() {
         setWatching(false);
         setError('An error occurred while executing the query: ' + err);
         if (!expand) setOriginalQueryResult(null);
-        setFilteredResult(null);
         setQueryStatus({numQueries: queries.length, status: 'failed', time: (performance.now() - start) / 1000});
       } finally {
         if (request.current === id) setIsLoading(false);
@@ -189,16 +181,15 @@ function App() {
     return filtered;
   }, [filterManagedFields]);
 
-  const handleNodeHover = useCallback((highlightedNodes: Set<GraphNode>) => {
-    if (!originalQueryResult || !originalQueryResult.result) {
-      return;
-    }
+  const filteredResult = useMemo(() => {
+    if (!originalQueryResult?.result) return null;
 
     try {
       const resultData = JSON.parse(originalQueryResult.result);
       let filteredData: any;
 
-      if (highlightedNodes.size === 0) {
+      // OPTIONAL MATCH aligns all variables by row, including missing resources.
+      if (highlightedNodes.size === 0 || originalQueryResult.optional) {
         filteredData = resultData;
       } else {
         filteredData = {};
@@ -210,7 +201,7 @@ function App() {
             const namespace = item.$?.metadata?.namespace ?? item.metadata?.namespace ?? item.namespace;
             return highlighted.some(node => node.dataRefIds.has(key) && node.name === item.name
               && (namespace == null || node.namespace === namespace)
-              && (!item.$?.kind || node.kind === item.$.kind));
+              && (!item.$?.kind || node.kind.split('.')[0] === item.$.kind));
           });
           if (matches.length) filteredData[key] = matches;
         }
@@ -219,11 +210,12 @@ function App() {
       // Trace findings and scalar projections have no object to filter by.
       if (!Object.keys(filteredData).length) filteredData = resultData;
       const finalFilteredData = filterResults(filteredData);
-      setFilteredResult(JSON.stringify(finalFilteredData, null, 2));
+      return JSON.stringify(finalFilteredData, null, 2);
     } catch (err) {
       console.error('Error filtering results:', err);
+      return null;
     }
-  }, [originalQueryResult, filterResults]);
+  }, [originalQueryResult, filterResults, highlightedNodes]);
 
   return (
     <main className={isPanelOpen ? 'App' : 'App focus-mode'}>
@@ -248,10 +240,9 @@ function App() {
           ref={graphRef}
           dark={dark}
           data={originalQueryResult?.graph ?? null}
-          onNodeHover={handleNodeHover}
+          onNodeHover={setHighlightedNodes}
           onExpand={query => {
-            const previous = editor.trimEnd().replace(/^WATCH\s+/i, '');
-            changeEditor(previous ? previous + (previous.endsWith(';') ? '' : ';') + '\n' + query : query, true);
+            changeEditor(appendQuery(editor, query), true);
             run(query, true);
           }}
         />

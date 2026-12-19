@@ -75,6 +75,7 @@ const config: Config = {
       logo: {
         alt: "",
         src: "img/cyphernetes.svg",
+        srcDark: "img/cyphernetes-dark.svg",
       },
       items: [
         {to: "/docs/mcp", label: "For agents", position: "left"},

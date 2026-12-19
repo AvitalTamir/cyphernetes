@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback, forwardRef, useImperativeHandle, useMemo } from 'react';
+import React, { useRef, useState, useEffect, forwardRef, useImperativeHandle, useMemo } from 'react';
 import './GraphVisualization.css';
 
 export interface GraphNode {
@@ -74,6 +74,11 @@ function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: str
   );
 }
 
+const subjectKinds: Record<string, string> = {
+  ROUTE: 'INGRESS', HPA: 'HORIZONTALPODAUTOSCALER', PDB: 'PODDISRUPTIONBUDGET', PVC: 'PERSISTENTVOLUMECLAIM',
+  MUTATINGWEBHOOK: 'MUTATINGWEBHOOKCONFIGURATION', VALIDATINGWEBHOOK: 'VALIDATINGWEBHOOKCONFIGURATION',
+};
+
 function parseGraph(data: string | null): GraphData {
   const nodes = new Map<string, GraphNode>();
   const links = new Map<string, Link>();
@@ -94,8 +99,11 @@ function parseGraph(data: string | null): GraphData {
       let target = nodes.get(edge.To);
       if (!source || !target) continue;
       // A trace and a query can report the same relationship in opposite order.
-      const subject = edge.Type === 'ROUTE' ? 'INGRESS' : edge.Type.split('_')[0];
-      if (target.kind.toUpperCase() === subject) [source, target] = [target, source];
+      const [kind, verb] = edge.Type.split('_');
+      // CONFIGMAP_INSPEC_DEPLOYMENTS names the referenced object first.
+      const reverse = verb === 'INSPEC' ? source.kind.toUpperCase() === kind
+        : target.kind.toUpperCase() === (subjectKinds[kind] ?? kind);
+      if (reverse) [source, target] = [target, source];
       const key = JSON.stringify([source.id, target.id, edge.Type]);
       let link = links.get(key);
       if (!link) {
@@ -213,13 +221,12 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
     return () => observer.disconnect();
   }, []);
 
-  const resetGraph = useCallback(() => {
-    setSelected(null);
-    setHover(null);
-    setView(initialView);
-  }, []);
-  useImperativeHandle(ref, () => ({ resetGraph }));
-  useEffect(resetGraph, [graph, resetGraph]);
+  useImperativeHandle(ref, () => ({ resetGraph: () => inspect(null) }));
+  useEffect(() => {
+    // A WATCH refresh can change the neighbors of the inspected resource.
+    if (active) inspect(graph.nodes.find(node => node.id === selected?.id) ?? null);
+    else setView(initialView);
+  }, [graph]);
 
   function related(item: GraphNode | Link | null) {
     if (!item) return new Set<GraphNode>();

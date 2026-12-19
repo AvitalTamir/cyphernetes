@@ -95,7 +95,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
     e.preventDefault();
     if (isLoading || watching) return;
     const field = textareaRef.current;
-    const selectedText = field && query.slice(field.selectionStart, field.selectionEnd) || null;
+    const selectedText = field && field.value.slice(field.selectionStart, field.selectionEnd) || null;
     if (!runbook) saveQueryToHistory(query);
     onSubmit(query, selectedText);
   };
@@ -329,12 +329,14 @@ const QueryInput: React.FC<QueryInputProps> = ({
     <>
       <header className="workspace-bar">
         <h1>
-          <svg width="31" height="32" viewBox="0 0 32 32" aria-hidden="true">
-            <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" fill="var(--accent)" />
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 0 29.86 8v16L16 32 2.14 24V8Z" fill="var(--accent)"/>
             <g stroke="var(--on-accent)" strokeWidth="2" fill="var(--accent)">
-              <path d="m21 10-10 6 10 6" fill="none"/>
-              <circle cx="21" cy="10" r="2.6"/><circle cx="11" cy="16" r="2.6"/><circle cx="21" cy="22" r="2.6"/>
+              <path d="M22.3 12.5 16 8.8l-6.3 3.7v7L16 23.2l5.1-3" fill="none"/>
+              <circle cx="16" cy="8.8" r="2.4"/>
+              <circle cx="16" cy="23.2" r="2.4"/>
             </g>
+            <path fill="var(--on-accent)" d="M24.8 17.9 18.6 17.9 21.7 23.3Z"/>
           </svg>
           Cyphernetes
         </h1>
