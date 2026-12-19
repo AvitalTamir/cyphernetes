@@ -60,6 +60,7 @@ func TestRejectInvalidPaths(t *testing.T) {
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod)->(p:Pod) RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod), (x:Pod) RETURN p",
 		"MATCH (s:Service)->(x) OPTIONAL MATCH (s)->(p:Pod) RETURN p",
+		`MATCH (s:Service) WHERE p.metadata.name = "missing" OPTIONAL MATCH (s)->(p:Pod) RETURN s, p`,
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) WHERE p.spec.replicas = 1 RETURN p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)->(p:Pod) DELETE p",
 		"MATCH (s:Service) OPTIONAL MATCH (s)-[*2]->(p:Pod) RETURN p",

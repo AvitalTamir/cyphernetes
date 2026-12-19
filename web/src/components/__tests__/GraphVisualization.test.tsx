@@ -106,7 +106,10 @@ describe('GraphVisualization Component', () => {
     fireEvent.change(select, { target: { value: 'deployments.apps' } });
     expect(onExpand).not.toHaveBeenCalled();
     fireEvent.click(details.getByRole('button', { name: 'Expand' }));
-    expect(onExpand).toHaveBeenCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps) RETURN a, b');
+    expect(onExpand).toHaveBeenCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps {namespace: "shop"}) RETURN a, b');
+    view.rerender(<GraphVisualization allNamespaces data={data} onNodeHover={onNodeHover} onExpand={onExpand} />);
+    fireEvent.click(details.getByRole('button', { name: 'Expand' }));
+    expect(onExpand).toHaveBeenLastCalledWith('MATCH (a:Service {name: "checkout", namespace: "shop"})->(b:deployments.apps) RETURN a, b');
     fireEvent.click(details.getByRole('button', { name: 'Close details' }));
     expect(view.queryByRole('complementary')).toBeNull();
     expect(onNodeHover).toHaveBeenLastCalledWith(new Set());

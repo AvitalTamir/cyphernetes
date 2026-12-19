@@ -45,6 +45,7 @@ function App() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [editor, setEditor] = useState('');
   const [runbook, setRunbook] = useState(false);
+  const [namespace, setNamespace] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
   const timer = useRef<number>();
   const request = useRef(0);
@@ -228,6 +229,7 @@ function App() {
         value={editor}
         onChange={changeEditor}
         onTrace={showTrace}
+        onNamespaceChange={setNamespace}
         onStop={stop}
         refreshing={refreshing}
         runbook={runbook}
@@ -243,6 +245,7 @@ function App() {
       <section className="graph-panel" aria-label="Relationships">
         <GraphVisualization
           ref={graphRef}
+          allNamespaces={namespace === ''}
           dark={dark}
           data={originalQueryResult?.graph ?? null}
           onNodeHover={setHighlightedNodes}

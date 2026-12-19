@@ -217,8 +217,16 @@ func (p *Parser) parseMatchClause() (*MatchClause, error) {
 
 	match := &MatchClause{Nodes: nodeRels.Nodes, Relationships: nodeRels.Relationships, ExtraFilters: filters}
 	bounded := len(match.Relationships) == 1 && match.Relationships[0].MaxHops != 0
-	if p.current.Type == OPTIONAL && (bounded || hasKindlessNodes(match.Nodes)) {
-		return nil, fmt.Errorf("OPTIONAL MATCH requires a typed MATCH without bounded paths")
+	if p.current.Type == OPTIONAL {
+		if bounded || hasKindlessNodes(match.Nodes) {
+			return nil, fmt.Errorf("OPTIONAL MATCH requires a typed MATCH without bounded paths")
+		}
+		for _, filter := range extractKeyValuePairs(filters) {
+			name, _, _ := strings.Cut(filter.Key, ".")
+			if p.matchVariables[name] == nil {
+				return nil, fmt.Errorf("variable %q is not defined in MATCH", name)
+			}
+		}
 	}
 	for p.current.Type == OPTIONAL {
 		path, err := p.parseOptionalMatch()

@@ -12,11 +12,15 @@ import (
 )
 
 func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, opts ...ExecuteOption) (QueryResult, error) {
+	return q.execute(ast, namespace, nil, opts...)
+}
+
+func (q *QueryExecutor) execute(ast *Expression, namespace string, original []*NodePattern, opts ...ExecuteOption) (QueryResult, error) {
 	state := newExecutionState()
 	options := resolveExecuteOptions(opts)
 	state.dryRun = options.dryRun
 	state.evidence = options.evidence
-	result, err := q.executeSingleQuery(ast, namespace, state)
+	result, err := q.executeSingleQuery(ast, namespace, state, original)
 	if err == nil && options.paths != nil {
 		for _, row := range state.rows {
 			*options.paths = append(*options.paths, row.path())
@@ -25,7 +29,7 @@ func (q *QueryExecutor) ExecuteSingleQuery(ast *Expression, namespace string, op
 	return result, err
 }
 
-func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState) (QueryResult, error) {
+func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, state *executionState, original []*NodePattern) (QueryResult, error) {
 	if ast == nil {
 		return QueryResult{}, fmt.Errorf("empty query: ast cannot be nil")
 	}
@@ -393,6 +397,10 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 			}
 
 		case *ReturnClause:
+			if original != nil {
+				state.mergeBranches(original)
+				original = nil
+			}
 			nodeIds := []string{}
 			for _, item := range c.Items {
 				// generate a unique list of nodeIds
@@ -764,6 +772,9 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 		default:
 			return *results, fmt.Errorf("unknown clause type: %T", c)
 		}
+	}
+	if original != nil { // SET or DELETE without RETURN
+		state.mergeBranches(original)
 	}
 	results.Graph = buildGraph(state.rows)
 	return *results, nil
