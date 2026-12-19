@@ -13,7 +13,7 @@ uv run --with pyyaml python examples/benchmark/kube.py "$trial/config" 30 42 &
 replay=$!
 ```
 
-Wait for `$trial/config`. The server listens on a random loopback port. Each store contributes one Ingress, one Service, two Deployments, two Pods and two ConfigMaps in `shop`. Names are independent and lists shuffled. The replay supports GET, lists, exact label selectors, a single label set with `in` and `metadata.name` equality. It has no authentication, admission, controllers or live traffic.
+Wait for `$trial/config`. The server listens on a random loopback port. Each store contributes one Ingress, one Service, two Deployments, two Pods and two ConfigMaps in `shop`. Names are independent and lists shuffled. The replay supports GET, lists, exact label selectors, a single label set with `in` and `metadata.name` equality. It serves minimal OpenAPI documents for three API versions, so kindless queries use built-in relationships. Every GET path goes to `requests.log` beside the config. The fixture has no authentication, admission, controllers or live traffic.
 
 | Stores | Seed | Objects |
 | ---: | ---: | ---: |

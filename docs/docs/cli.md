@@ -169,8 +169,8 @@ Build binaries before and after the discovery change. From the repository root o
 
 | Case | Before | On demand | OpenAPI requests | All requests |
 | --- | ---: | ---: | ---: | ---: |
-| Pod lookup | 131 ms | 53 ms | 26 → 0 | 55 → 28 |
-| Service → Pod | 156 ms | 63 ms | 26 → 0 | 57 → 29 |
-| First shell prompt | 130 ms | 46 ms | 26 → 0 | 80 → 27 |
+| Pod lookup | 132 ms | 55 ms | 26 → 0 | 55 → 28 |
+| Service → Pod | 157 ms | 60 ms | 26 → 0 | 57 → 29 |
+| First shell prompt | 127 ms | 50 ms | 26 → 0 | 80 → 27 |
 
 The times are medians of five fresh processes per case on one machine. The fixture advertises 25 API versions, serves minimal schemas and adds 5 ms per request. Cluster size, API latency and discovery support affect live results.

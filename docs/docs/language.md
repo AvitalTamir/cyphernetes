@@ -175,7 +175,7 @@ MATCH (d:Deployment {name: "catalog"})->(x)
 RETURN x.kind, x.metadata.name
 ```
 
-Kindless matches can trigger [full schema discovery](./cli.md#startup-and-discovery). Each kindless node must connect to a typed node. Two adjacent kindless nodes and pattern filters in a kindless query are unsupported.
+Kindless matches can trigger [full schema discovery](./cli.md#startup-and-discovery). In a simple `MATCH … RETURN` like this one, the query fetches the named Deployment once and reuses it across related kinds. The next query or watch poll fetches fresh objects. Each kindless node must connect to a typed node. Two adjacent kindless nodes and pattern filters in a kindless query are unsupported.
 
 ### Anonymous nodes
 

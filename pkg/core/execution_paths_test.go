@@ -151,8 +151,16 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 	mockFindPotentialKinds = func([]*Relationship) []string { return []string{"Pod", "Deployment"} }
 	defer func() { mockFindPotentialKinds = oldMock }()
 
-	executor, _ := NewQueryExecutor(newHardeningProvider())
-	result := executeTestQuery(t, executor, `MATCH (s:Service {app: "a"})->(x) RETURN x.metadata.name AS targetName, COUNT{x} AS targetCount`)
+	p := &readCounter{hardeningProvider: newHardeningProvider()}
+	executor, _ := NewQueryExecutor(p)
+	ast, err := ParseReadOnly(`MATCH (s:Service {app: "a"})->(x) RETURN x.metadata.name AS targetName, COUNT{x} AS targetCount`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := executor.Execute(ast, "default")
+	if err != nil || p.reads != 3 {
+		t.Fatalf("expected one read each for Service, Pod and Deployment, got %d: %v", p.reads, err)
+	}
 
 	rows, ok := result.Data["x"].([]interface{})
 	if !ok || len(rows) != 2 {
@@ -167,6 +175,13 @@ func TestExecuteKindlessRewriteMergesExpandedResults(t *testing.T) {
 	}
 	if got := result.Data["aggregate"].(map[string]interface{})["targetCount"]; got != 2 {
 		t.Fatalf("merged aggregate count = %v, want 2", got)
+	}
+
+	// A WATCH poll reuses the executor and AST but must fetch fresh objects.
+	p.resources["Service"] = nil
+	result, err = executor.Execute(ast, "default")
+	if err != nil || p.reads != 6 || len(result.Graph.Edges) != 0 {
+		t.Fatalf("expected fresh reads after Service removal, got %d, graph %v: %v", p.reads, result.Graph, err)
 	}
 }
 
