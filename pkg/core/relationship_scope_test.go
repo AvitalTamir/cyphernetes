@@ -59,6 +59,17 @@ func TestRelationshipReferenceScope(t *testing.T) {
 		t.Fatal("owner with the same kind from another API group should not match")
 	}
 
+	pod["spec"] = object{"ephemeralContainers": []any{object{
+		"envFrom": []any{object{"configMapRef": object{"name": "settings"}}},
+		"env":     []any{object{"valueFrom": object{"configMapKeyRef": object{"name": "flags"}}}},
+	}}}
+	for _, name := range []string{"settings", "flags"} {
+		config := object{"metadata": object{"name": name, "namespace": "prod"}}
+		if !matches("CONFIGMAP_INSPEC_PODS", pod, config) {
+			t.Errorf("missing ephemeral container reference to ConfigMap %q", name)
+		}
+	}
+
 	hook := object{"webhooks": []interface{}{
 		object{"clientConfig": object{"service": object{"name": "web", "namespace": "prod"}}},
 		object{"clientConfig": object{"service": object{"name": "other", "namespace": "dev"}}},

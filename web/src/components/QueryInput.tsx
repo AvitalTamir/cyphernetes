@@ -11,12 +11,13 @@ import './QueryInput.css';
 SyntaxHighlighter.registerLanguage(CYPHER_LANGUAGE, cyphernetes);
 
 interface QueryInputProps {
-  onSubmit: (query: string, selectedText: string | null) => void;
+  onSubmit: (query: string, selectedText: string | null, interval: number) => void;
   value?: string;
   onChange?: (value: string, runbook?: boolean) => void;
   onTrace?: (target: string) => void;
+  onNamespaceChange?: (namespace: string) => void;
   onStop?: () => void;
-  watching?: boolean;
+  refreshing?: boolean;
   runbook?: boolean;
   isLoading: boolean;
   queryStatus: {
@@ -38,13 +39,15 @@ interface ContextInfo {
   offline?: boolean;
 }
 
+const intervalLabel = (seconds: number) => seconds === 60 ? '1m' : seconds + 's';
+
 const QueryInput: React.FC<QueryInputProps> = ({
   onSubmit,
   isLoading,
   queryStatus,
   isHistoryModalOpen,
   setIsHistoryModalOpen,
-  isPanelOpen, onShowResults, themePicker, value, onChange, onTrace, onStop, watching, runbook
+  isPanelOpen, onShowResults, themePicker, value, onChange, onTrace, onNamespaceChange, onStop, refreshing, runbook
 }) => {
   const [localQuery, setLocalQuery] = useState('');
   const query = value ?? localQuery;
@@ -62,6 +65,8 @@ const QueryInput: React.FC<QueryInputProps> = ({
 
   const [contextInfo, setContextInfo] = useState<ContextInfo | null>(null);
 
+  const [interval, setIntervalSeconds] = useState(2);
+  const intervalMenu = useRef<HTMLDetailsElement>(null);
   const [isDryRunMode, setIsDryRunMode] = useState(false);
 
   // Namespace selector state
@@ -84,13 +89,13 @@ const QueryInput: React.FC<QueryInputProps> = ({
     localStorage.setItem('queryHistory', JSON.stringify(updatedHistory));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent, seconds = 0) => {
     e.preventDefault();
-    if (isLoading || watching) return;
+    if ((isLoading || refreshing) && !seconds) return;
     const field = textareaRef.current;
     const selectedText = field && field.value.slice(field.selectionStart, field.selectionEnd) || null;
     if (!runbook) saveQueryToHistory(query);
-    onSubmit(query, selectedText);
+    onSubmit(query, selectedText, seconds);
   };
 
   const prefix = editorText.slice(0, cursorPosition);
@@ -194,11 +199,12 @@ const QueryInput: React.FC<QueryInputProps> = ({
       }
       const data = await response.json();
       setContextInfo(data);
+      onNamespaceChange?.(data.namespace);
       if (data.trace) onTrace?.(data.trace);
     } catch (error) {
       console.error('Failed to fetch context info:', error);
     }
-  }, [onTrace]);
+  }, [onTrace, onNamespaceChange]);
 
   const fetchDryRunState = useCallback(async () => {
     try {
@@ -267,7 +273,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
     })
       .then(response => response.json())
       .then(data => {
-        // Update the context info with the new namespace
+        onNamespaceChange?.(data.namespace);
         if (contextInfo) {
           setContextInfo({
             ...contextInfo,
@@ -281,25 +287,20 @@ const QueryInput: React.FC<QueryInputProps> = ({
       });
   };
 
-  // Close namespace selector when clicking outside
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        namespaceSelectorRef.current &&
-        !namespaceSelectorRef.current.contains(event.target as Node)
-      ) {
-        setIsNamespaceSelectorOpen(false);
-      }
+    const close = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!namespaceSelectorRef.current?.contains(target)) setIsNamespaceSelectorOpen(false);
+      if (intervalMenu.current && !intervalMenu.current.contains(target)) intervalMenu.current.open = false;
     };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, []);
 
-    if (isNamespaceSelectorOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isNamespaceSelectorOpen]);
+  function closeIntervals() {
+    intervalMenu.current!.open = false;
+    intervalMenu.current!.querySelector('summary')?.focus();
+  }
 
   const trace = contextInfo?.trace;
   const readOnly = contextInfo?.offline || trace || runbook;
@@ -357,20 +358,46 @@ const QueryInput: React.FC<QueryInputProps> = ({
           {runbook && <button type="button" className="tool-button" onClick={() => onChange?.('', false)}>New query</button>}
           {!isPanelOpen && <button className="tool-button" type="button" onClick={onShowResults}>Show results</button>}
           <span className="query-status" role="status">
-            {watching ? 'Watching every 2s' : queryStatus && (
+            {refreshing ? `Refreshing every ${intervalLabel(interval)}` : queryStatus && (
               <span className={queryStatus.status}>
                 {queryStatus.numQueries} {queryStatus.numQueries === 1 ? 'query' : 'queries'} {queryStatus.status} in {queryStatus.time.toFixed(2)}s
               </span>
             )}
           </span>
-          {watching ? (
-            <button type="button" className="submit-button" onClick={onStop}>Stop watching</button>
-          ) : (
-            <button type="submit" className="submit-button" disabled={isLoading || !query.trim()} title="Run selection or query (Shift+Enter)">
-              <svg width="13" height="13" viewBox="0 0 14 14"><path d="M3 1 13 7 3 13Z" fill="currentColor"/></svg>
-              {isLoading ? 'Executing...' : 'Run query'}
-            </button>
-          )}
+          <div className="run-controls">
+            {refreshing ? (
+              <button key="stop" type="button" className="submit-button" onClick={onStop}>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg>
+                Stop
+              </button>
+            ) : (
+              <button type="submit" className="submit-button" disabled={isLoading || !query.trim()} title="Run selection or query (Shift+Enter)">
+                <svg width="13" height="13" viewBox="0 0 14 14"><path d="M3 1 13 7 3 13Z" fill="currentColor"/></svg>
+                {isLoading ? 'Executing...' : 'Run query'}
+              </button>
+            )}
+            {contextInfo && !contextInfo.offline && (
+              <details ref={intervalMenu} onKeyDown={e => { if (e.key === 'Escape') closeIntervals(); }}>
+                <summary className="submit-button" title="Auto-refresh a read query" aria-label={`Auto-refresh interval, ${intervalLabel(interval)}`}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                    <path d="M13.5 7a5.6 5.6 0 1 0-1.2 4.6M10 7h3.5V3.5"/>
+                  </svg>
+                  {intervalLabel(interval)}
+                  <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5"/></svg>
+                </summary>
+                <div className="picker-list" role="group" aria-label="Auto-refresh">
+                  <strong>Auto-refresh</strong>
+                  {[2, 5, 10, 30, 60].map(seconds => (
+                    <button key={seconds} type="button" aria-pressed={!!refreshing && seconds === interval}
+                      disabled={!query.trim() || (isLoading && !refreshing)}
+                      onClick={e => { closeIntervals(); setIntervalSeconds(seconds); handleSubmit(e, seconds); }}>
+                      {seconds === 60 ? '1 minute' : seconds + ' seconds'}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
+          </div>
         </div>
         <div className="query-editor">
           <SyntaxHighlighter language={CYPHER_LANGUAGE} useInlineStyles={false} wrapLines wrapLongLines

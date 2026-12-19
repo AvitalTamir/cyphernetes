@@ -646,9 +646,6 @@ func runShell() {
 func processQuery(query string) (string, core.Graph, error) {
 	startTime := time.Now()
 	mode, query := core.SplitMode(query)
-	if mode == "WATCH" {
-		return "", core.Graph{}, fmt.Errorf("run WATCH in a terminal with cyphernetes query 'WATCH MATCH (p:Pod) RETURN p.metadata.name'")
-	}
 	parse := core.ParseQuery
 	if mode == "EXPLAIN" {
 		parse = core.ParseReadOnly
