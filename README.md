@@ -48,7 +48,7 @@ See the [CLI reference](docs/docs/cli.md), [query language](docs/docs/language.m
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Open the printed URL, select the checkout Service and expand its Pods. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](docs/docs/cli.md#web)
+Open the printed URL, select the checkout Service and expand its Pods. Search trace findings or switch to the raw YAML and JSON. The web client includes Light, Dark, Forest, Desert, Ocean and Autumn themes. The editor keeps the generated queries. Save them under **Runbooks** or open [checkout.cypher](examples/trace/checkout.cypher) and replay it against the sample. [Web client guide](docs/docs/cli.md#web)
 
 ## Keep an eye on missing backends
 

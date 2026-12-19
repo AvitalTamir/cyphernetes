@@ -1,6 +1,5 @@
-import React, { useState, useRef, KeyboardEvent, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, KeyboardEvent, useEffect, useCallback } from 'react';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { dracula } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 import { fetchAutocompleteSuggestions } from '../api/queryApi';
 import cyphernetes, { CYPHER_LANGUAGE } from '../utils/cypherHighlight';
 import Runbooks from './Runbooks';
@@ -28,6 +27,8 @@ interface QueryInputProps {
   isHistoryModalOpen: boolean;
   setIsHistoryModalOpen: (isOpen: boolean) => void;
   isPanelOpen: boolean;
+  onShowResults?: () => void;
+  themePicker?: React.ReactNode;
 }
 
 interface ContextInfo {
@@ -37,13 +38,13 @@ interface ContextInfo {
   offline?: boolean;
 }
 
-const QueryInput: React.FC<QueryInputProps> = ({ 
-  onSubmit, 
-  isLoading, 
-  queryStatus, 
-  isHistoryModalOpen, 
+const QueryInput: React.FC<QueryInputProps> = ({
+  onSubmit,
+  isLoading,
+  queryStatus,
+  isHistoryModalOpen,
   setIsHistoryModalOpen,
-  isPanelOpen, value, onChange, onTrace, onStop, watching, runbook
+  isPanelOpen, onShowResults, themePicker, value, onChange, onTrace, onStop, watching, runbook
 }) => {
   const [localQuery, setLocalQuery] = useState('');
   const query = value ?? localQuery;
@@ -61,15 +62,13 @@ const QueryInput: React.FC<QueryInputProps> = ({
   const [contextInfo, setContextInfo] = useState<ContextInfo | null>(null);
 
   const [isDryRunMode, setIsDryRunMode] = useState(false);
-  
+
   // Namespace selector state
   const [namespaces, setNamespaces] = useState<string[]>([]);
   const [isNamespaceSelectorOpen, setIsNamespaceSelectorOpen] = useState(false);
   const [namespaceFilter, setNamespaceFilter] = useState('');
   const namespaceSelectorRef = useRef<HTMLDivElement>(null);
-  const namespaceSearchRef = useRef<HTMLInputElement>(null);
-  const namespaceElementRef = useRef<HTMLSpanElement>(null);
-  const [namespaceSelectorPosition, setNamespaceSelectorPosition] = useState({ top: 0, left: 0 });
+
 
   useEffect(() => {
     const savedHistory = localStorage.getItem('queryHistory');
@@ -84,30 +83,17 @@ const QueryInput: React.FC<QueryInputProps> = ({
     localStorage.setItem('queryHistory', JSON.stringify(updatedHistory));
   };
 
-  const updateSuggestionsPosition = () => {
-    if (textareaRef.current) {
-      const cursorPosition = textareaRef.current.selectionEnd;
-      const textBeforeCursor = textareaRef.current.value.substring(0, cursorPosition);
-      const lines = textBeforeCursor.split('\n');
-      const currentLineNumber = lines.length;
-      const currentLineText = lines[lines.length - 1];
-
-      const lineHeight = 21; // Adjust this value based on your font size and line height
-      const charWidth = 8.4; // Adjust this value based on your font size
-
-      const top = (currentLineNumber * lineHeight) + 15; // 16px for padding
-      const left = (currentLineText.length * charWidth) + 6;
-
-      setSuggestionsPosition({ top, left });
-    }
-  };
-
   useEffect(() => {
-    updateSuggestionsPosition();
-  }, [cursorPosition]);
+    const lines = query.slice(0, cursorPosition).split('\n');
+    setSuggestionsPosition({
+      top: lines.length * 23 + 16 - (textareaRef.current?.scrollTop ?? 0),
+      left: lines[lines.length - 1].length * 8.4 + 48,
+    });
+  }, [cursorPosition, query]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || watching) return;
     const field = textareaRef.current;
     const selectedText = field && query.slice(field.selectionStart, field.selectionEnd) || null;
     if (!runbook) saveQueryToHistory(query);
@@ -118,7 +104,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
     if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault();
       handleSubmit(e);
-    } else if (e.key === 'Tab') {
+    } else if (e.key === 'Tab' && suggestions.length > 0) {
       e.preventDefault();
       if (suggestions.length > 0) {
         insertSuggestion(suggestions[selectedSuggestionIndex !== -1 ? selectedSuggestionIndex : 0]);
@@ -182,8 +168,9 @@ const QueryInput: React.FC<QueryInputProps> = ({
   );
 
   useEffect(() => {
-    debouncedFetchSuggestions(query, cursorPosition);
-  }, [query, cursorPosition, debouncedFetchSuggestions]);
+    if (isFocused && query.trim()) debouncedFetchSuggestions(query, cursorPosition);
+    else setSuggestions([]);
+  }, [query, cursorPosition, isFocused, debouncedFetchSuggestions]);
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newQuery = e.target.value;
@@ -202,8 +189,8 @@ const QueryInput: React.FC<QueryInputProps> = ({
       const lines = query.split('\n');
       const currentLineIndex = query.substr(0, cursorPosition).split('\n').length - 1;
       const currentLine = lines[currentLineIndex];
-      return cursorPosition === query.length || 
-             (currentLineIndex < lines.length - 1 && 
+      return cursorPosition === query.length ||
+             (currentLineIndex < lines.length - 1 &&
               cursorPosition === query.indexOf('\n', query.indexOf(currentLine)) - 1);
     }
     return false;
@@ -257,7 +244,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
     // Prevent the button from submitting the form
     e.preventDefault();
     e.stopPropagation();
-    
+
     // Use the new config endpoint with the updated value
     fetch('/api/config', {
       method: 'POST',
@@ -284,40 +271,11 @@ const QueryInput: React.FC<QueryInputProps> = ({
         throw new Error('Failed to fetch namespaces');
       }
       const data = await response.json();
-      console.log('Fetched namespaces:', data); // Debug log
       setNamespaces(data.namespaces || []);
     } catch (error) {
       console.error('Failed to fetch namespaces:', error);
     }
   }, []);
-
-  const handleNamespaceClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    // Calculate position for the namespace selector
-    if (namespaceElementRef.current) {
-      const rect = namespaceElementRef.current.getBoundingClientRect();
-      setNamespaceSelectorPosition({
-        top: rect.bottom + 5,
-        left: rect.left,
-      });
-    }
-    
-    // Fetch namespaces when opening the selector
-    fetchNamespaces();
-    
-    setIsNamespaceSelectorOpen(!isNamespaceSelectorOpen);
-    
-    // Focus the search input when opening
-    if (!isNamespaceSelectorOpen) {
-      setTimeout(() => {
-        if (namespaceSearchRef.current) {
-          namespaceSearchRef.current.focus();
-        }
-      }, 100);
-    }
-  };
 
   const handleNamespaceSelect = (namespace: string) => {
     onStop?.();
@@ -348,7 +306,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
-        namespaceSelectorRef.current && 
+        namespaceSelectorRef.current &&
         !namespaceSelectorRef.current.contains(event.target as Node)
       ) {
         setIsNamespaceSelectorOpen(false);
@@ -364,183 +322,129 @@ const QueryInput: React.FC<QueryInputProps> = ({
     };
   }, [isNamespaceSelectorOpen]);
 
-  // Filter namespaces based on search input
-  const filteredNamespaces = useMemo(() => {
-    if (!namespaceFilter) return namespaces;
-    return namespaces.filter(ns => 
-      ns.toLowerCase().includes(namespaceFilter.toLowerCase())
-    );
-  }, [namespaces, namespaceFilter]);
-
-  // Debug log for filtered namespaces
-  useEffect(() => {
-    if (isNamespaceSelectorOpen) {
-      console.log('Filtered namespaces:', filteredNamespaces);
-    }
-  }, [isNamespaceSelectorOpen, filteredNamespaces]);
-
-  // Fetch namespaces when component mounts
-  useEffect(() => {
-    // Only fetch if we haven't already
-    if (namespaces.length === 0) {
-      fetchNamespaces();
-    }
-  }, [fetchNamespaces, namespaces.length]);
+  const trace = contextInfo?.trace;
+  const readOnly = contextInfo?.offline || trace || runbook;
 
   return (
-    <form className={`query-input-form ${isFocused ? 'focused' : ''} ${!isPanelOpen ? 'panel-closed' : ''}`} onSubmit={handleSubmit}>
-      <div className="query-editor">
+    <>
+      <header className="workspace-bar">
+        <h1>
+          <svg width="31" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" fill="var(--accent)" />
+            <g stroke="var(--on-accent)" strokeWidth="2" fill="var(--accent)">
+              <path d="m21 10-10 6 10 6" fill="none"/>
+              <circle cx="21" cy="10" r="2.6"/><circle cx="11" cy="16" r="2.6"/><circle cx="21" cy="22" r="2.6"/>
+            </g>
+          </svg>
+          Cyphernetes
+        </h1>
         {contextInfo && (
-          <div className="context-indicator">
-            ctx: <span className="context">{contextInfo.context}</span>
-            ns: <span
-              ref={namespaceElementRef}
-              className="namespace"
-              onClick={handleNamespaceClick}
-              title="Click to change namespace"
-            >
-              {contextInfo.namespace || 'all'}
-            </span>
-
-            {isNamespaceSelectorOpen && (
-              <div
-                className="namespace-selector"
-                ref={namespaceSelectorRef}
-                style={{
-                  position: 'fixed',
-                  top: `${namespaceSelectorPosition.top}px`,
-                  left: `${namespaceSelectorPosition.left}px`,
-                  maxHeight: '300px',
-                  width: '250px',
-                  overflowY: 'auto',
-                  zIndex: 9999,
-                }}
-              >
-                <div className="namespace-search">
-                  <input
-                    ref={namespaceSearchRef}
-                    type="text"
-                    placeholder="Search namespaces..."
-                    value={namespaceFilter}
-                    onChange={(e) => setNamespaceFilter(e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                </div>
-                {!namespaceFilter && <div className="namespace-item" onClick={() => handleNamespaceSelect('')}>All namespaces</div>}
-                {filteredNamespaces.length > 0 ? (
-                  filteredNamespaces.map(ns => (
-                    <div
-                      key={ns}
-                      className={`namespace-item ${contextInfo.namespace === ns ? 'active' : ''}`}
-                      onClick={() => handleNamespaceSelect(ns)}
-                      style={{ padding: '8px 12px', cursor: 'pointer' }}
-                    >
-                      {ns}
-                    </div>
-                  ))
-                ) : (
-                  <div className="namespace-item" style={{ padding: '8px 12px' }}>
-                    {namespaces.length === 0 ? 'Loading namespaces...' : 'No namespaces found'}
-                  </div>
-                )}
-              </div>
-            )}
-            {contextInfo.offline || contextInfo.trace || runbook ? <span className="read-only">Read only</span> : (
-              <button
-                type="button"
-                className={`dry-run-toggle ${isDryRunMode ? 'active' : ''}`}
-                onClick={toggleDryRunMode}
-                title="Toggle dry-run mode"
-              >
-                {isDryRunMode ? 'Dry Run: ON' : 'Dry Run: OFF'}
+          <div className="cluster-info">
+            <span className="context-name" title={contextInfo.context}>{contextInfo.context}</span>
+            <span aria-hidden="true">/</span>
+            <div className="namespace-picker" ref={namespaceSelectorRef}>
+              <button type="button" className="tool-button" title="Change namespace" aria-expanded={isNamespaceSelectorOpen}
+                onClick={() => {
+                  if (!isNamespaceSelectorOpen) fetchNamespaces();
+                  setNamespaceFilter('');
+                  setIsNamespaceSelectorOpen(!isNamespaceSelectorOpen);
+                }}>
+                <span>{contextInfo.namespace || 'All namespaces'}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12"><path d="m2 4 4 4 4-4" stroke="currentColor" fill="none" strokeWidth="1.5"/></svg>
               </button>
+              {isNamespaceSelectorOpen && (
+                <div className="namespace-selector" onKeyDown={e => { if (e.key === 'Escape') setIsNamespaceSelectorOpen(false); }}>
+                  <input autoFocus type="search" placeholder="Search namespaces" value={namespaceFilter}
+                    onChange={e => setNamespaceFilter(e.target.value)} />
+                  {['', ...namespaces].filter(ns => (ns || 'All namespaces').toLowerCase().includes(namespaceFilter.toLowerCase())).map(ns => (
+                    <button key={ns} type="button" aria-pressed={contextInfo.namespace === ns}
+                      onClick={() => handleNamespaceSelect(ns)}>{ns || 'All namespaces'}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {readOnly ? <span className="read-only">Read only</span> : (
+              <button type="button" className="tool-button dry-run" aria-pressed={isDryRunMode}
+                onClick={toggleDryRunMode}>Dry run {isDryRunMode ? 'on' : 'off'}</button>
             )}
           </div>
-        )}
-        <SyntaxHighlighter
-          language={CYPHER_LANGUAGE}
-          style={dracula}
-          wrapLines={true}
-          wrapLongLines={true}
-          customStyle={{
-            margin: 0,
-            padding: '1rem',
-            fontSize: '14px',
-            lineHeight: '1.5',
-            backgroundColor: 'transparent',
-            fontFamily: "'Consolas', 'Monaco', 'Andale Mono', 'Ubuntu Mono', monospace",
-          }}
-        >
-          {query}
-        </SyntaxHighlighter>
-        <textarea
-          ref={textareaRef}
-          value={query}
-          onChange={handleQueryChange}
-          onKeyDown={handleKeyDown}
-          onSelect={handleCursorChange}
-          onScroll={event => {
-            const pre = event.currentTarget.previousElementSibling;
-            if (pre) pre.scrollTop = event.currentTarget.scrollTop;
-          }}
-          onFocus={() => setIsFocused(true)}
-          onBlur={() => setIsFocused(false)}
-          placeholder="Your Cyphernetes query here..."
-          rows={5}
-          disabled={isLoading}
-          className="query-textarea"
-          spellCheck="false"
-        />
-        {isFocused && isEndOfLine() && suggestions.length > 0 && suggestions[0] !== "" && (
-          <div 
-            ref={suggestionsRef}
-            className="suggestions" 
-            style={{ 
-              top: `${suggestionsPosition.top}px`, 
-              left: `${suggestionsPosition.left}px`,
-            }}
-          >
-            {suggestions.map((suggestion, index) => (
-              <div
-                key={index}
-                className={`suggestion-item ${index === selectedSuggestionIndex ? 'highlighted' : ''}`}
-                onClick={(e) => handleSuggestionClick(e, suggestion)}
-                onMouseDown={(e) => e.preventDefault()} // Prevent blur on click
-                style={{
-                  padding: '5px 10px',
-                  cursor: 'pointer',
-                  backgroundColor: 'transparent',
-                }}
-              >
-                {suggestion}
-              </div>
-            ))}
-          </div>
-        )}
-        {watching ? (
-          <button type="button" className="submit-button" onClick={onStop}>Stop watching</button>
-        ) : (
-          <button type="submit" className="submit-button" disabled={isLoading}>
-            {isLoading ? 'Executing...' : 'Execute Query'}
-          </button>
         )}
         <div className="editor-tools">
-          {contextInfo?.trace && <button type="button" className="history-button"
-            onClick={() => onTrace?.(contextInfo.trace!)}>Trace {contextInfo.trace}</button>}
-          {runbook && <button type="button" className="history-button" onClick={() => onChange?.('', false)}>New query</button>}
           <Runbooks query={query} onLoad={text => onChange?.(text, true)} />
-          <button type="button" className="history-button" onClick={() => setIsHistoryModalOpen(true)}>
-            History
+          <button type="button" className="tool-button" title="Query history (⌘/Ctrl K)" aria-label="History" onClick={() => setIsHistoryModalOpen(true)}>
+            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+              <path d="M2 4v4h4M2.5 8a7.5 7.5 0 1 1 1 6M10 6v4l3 2"/>
+            </svg>
+            <span>History</span>
           </button>
+          {themePicker}
         </div>
-        {queryStatus && (
-          <div className="query-status">
-            <span className="query-status-count">{queryStatus.numQueries}</span> {queryStatus.numQueries === 1 ? 'query' : 'queries'} 
-            <span className={`query-status-result ${queryStatus.status}`}>{queryStatus.status}</span> in 
-            <span className="query-status-time">{queryStatus.time.toFixed(2)}s</span>
-          </div>
-        )}
-      </div>
+      </header>
+      <form className="query-form" onSubmit={handleSubmit}>
+        <div className="panel-head">
+          <h2>Query</h2>
+          {trace && <button type="button" className="tool-button trace-link" onClick={() => onTrace?.(trace)}>Trace {trace}</button>}
+          {runbook && <button type="button" className="tool-button" onClick={() => onChange?.('', false)}>New query</button>}
+          {!isPanelOpen && <button className="tool-button" type="button" onClick={onShowResults}>Show results</button>}
+          <span className="query-status" role="status">
+            {watching ? 'Watching every 2s' : queryStatus && (
+              <span className={queryStatus.status}>
+                {queryStatus.numQueries} {queryStatus.numQueries === 1 ? 'query' : 'queries'} {queryStatus.status} in {queryStatus.time.toFixed(2)}s
+              </span>
+            )}
+          </span>
+          {watching ? (
+            <button type="button" className="submit-button" onClick={onStop}>Stop watching</button>
+          ) : (
+            <button type="submit" className="submit-button" disabled={isLoading || !query.trim()} title="Run selection or query (Shift+Enter)">
+              <svg width="13" height="13" viewBox="0 0 14 14"><path d="M3 1 13 7 3 13Z" fill="currentColor"/></svg>
+              {isLoading ? 'Executing...' : 'Run query'}
+            </button>
+          )}
+        </div>
+        <div className="query-editor">
+          <SyntaxHighlighter language={CYPHER_LANGUAGE} useInlineStyles={false} wrapLines wrapLongLines
+            lineProps={() => ({})} aria-hidden="true">
+            {query}
+          </SyntaxHighlighter>
+          <textarea
+            ref={textareaRef}
+            value={query}
+            aria-label="Cyphernetes query"
+            onChange={handleQueryChange}
+            onKeyDown={handleKeyDown}
+            onSelect={handleCursorChange}
+            onScroll={event => {
+              const pre = event.currentTarget.previousElementSibling;
+              if (pre) pre.scrollTop = event.currentTarget.scrollTop;
+            }}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            placeholder="Your Cyphernetes query here..."
+            disabled={isLoading}
+            className="query-textarea"
+            spellCheck="false"
+          />
+          {isFocused && isEndOfLine() && suggestions.length > 0 && suggestions[0] !== '' && (
+            <div ref={suggestionsRef} className="suggestions" style={{...suggestionsPosition, left: `min(${suggestionsPosition.left}px, 100% - 260px)`}}>
+              {suggestions.map((suggestion, index) => (
+                <button type="button" key={suggestion} className={`suggestion-item ${index === selectedSuggestionIndex ? 'highlighted' : ''}`}
+                  onClick={e => handleSuggestionClick(e, suggestion)} onMouseDown={e => e.preventDefault()}>
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="editor-foot">
+          {query.trim() ? <span>Shift + Enter to run selection or query</span> : (
+            <button type="button" onClick={() => setQuery('MATCH (s:Service)\nOPTIONAL MATCH (s)->(p:Pod)\nRETURN s.metadata.name, p.metadata.name')}>
+              Try a Service to Pod query
+            </button>
+          )}
+          <span>{query.split('\n').length} {query.includes('\n') ? 'lines' : 'line'}</span>
+        </div>
+      </form>
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
@@ -551,7 +455,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
           setCursorPosition(selectedQuery.length);
         }}
       />
-    </form>
+    </>
   );
 };
 

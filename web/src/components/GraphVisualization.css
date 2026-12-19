@@ -1,232 +1,227 @@
-.graph-visualization-container {
-  width: 100%;
-  height: calc(100% - 2rem);
-  display: flex;
-  flex-direction: column;
-  background-color: #1e1e1e;
-  box-sizing: border-box;
-  border-radius: 8px;
-  padding: 1rem;
+.topology {
+  --edge: color-mix(in srgb, var(--muted) 70%, var(--paper));
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  container-type: inline-size;
 }
 
-.left-sidebar-closed .graph-visualization-container {
-  border-radius: 0;
-  padding: 0;
+.topology-bar span, .node-inspector span {
+  color: var(--muted);
 }
 
-.graph-visualization {
+.topology select {
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--ink);
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.topology-bar select {
+  margin-left: auto;
+  width: clamp(156px, 28%, 245px);
+}
+
+.topology-map {
   position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, var(--line) .85px, transparent 1px);
+  background-size: 17px 17px;
+}
+
+.topology-empty {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  height: 100%;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.topology-empty strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.topology-empty code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.topology-diagram {
+  display: block;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  border-radius: 8px;
-  box-shadow: 0 0 15px rgba(140, 82, 255, 0.2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
-.left-sidebar-closed .graph-visualization {
-  border-radius: 0;
+.topology-diagram:active { cursor: grabbing; }
+.topology-resource { cursor: pointer; }
+.topology-resource:focus { outline: none; }
+
+.topology-hex {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  fill: color-mix(in srgb, currentColor 12%, var(--paper));
 }
 
-.graph-visualization > div {
-  width: 100% !important;
-  height: 100% !important;
+.topology-resource:is(:hover, :focus-visible, [aria-pressed=true]) .topology-hex {
+  stroke-width: 2.6;
+  fill: color-mix(in srgb, currentColor 22%, var(--paper));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 35%, transparent));
 }
 
-.resource-picker {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  max-width: calc(100% - 28px);
-  padding: 7px;
-  color: #292738;
-  background: white;
-  border: 1px solid #cbc6d4;
-  border-radius: 6px;
-  font-size: 13px;
+.topology-symbol {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.dark-theme .resource-picker {
-  color: white;
-  background: #222128;
-  border-color: #635a76;
+.topology-diagram text {
+  font-weight: 600;
+  font-size: 14px;
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
-.node-inspector {
+.topology-diagram .topology-kind, .topology-link text {
+  font-size: 12px;
+  font-weight: 500;
+  fill: var(--muted);
+}
+
+.topology-link path {
+  stroke: var(--edge);
+  stroke-width: 1.6;
+  fill: none;
+}
+
+.topology-link text {
+  text-anchor: middle;
+  stroke-width: 7px;
+}
+
+.topology-tools {
   position: absolute;
   left: 14px;
   bottom: 14px;
-  z-index: 1;
+  display: flex;
+  overflow: hidden;
+  background: var(--paper);
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+
+.topology button {
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  padding: 0;
+}
+
+.topology-tools button, .node-inspector header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.topology-tools button + button { border-left: 1px solid var(--line); }
+.topology button:disabled { opacity: .5; cursor: default; }
+.topology button:hover:not(:disabled) { background: var(--tint); color: var(--accent); }
+.topology button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.node-inspector {
+  position: absolute;
+  top: 12px;
+  right: 12px;
   box-sizing: border-box;
-  width: min(330px, calc(100% - 72px));
-  max-height: min(65%, 340px);
+  width: 300px;
+  max-height: calc(100% - 24px);
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px;
   overflow: auto;
   overflow-wrap: anywhere;
-  border: 1px solid rgba(140, 82, 255, 0.3);
-  border-radius: 10px;
-  background: #222128;
-  color: #f4f2fc;
-  color-scheme: dark;
-  box-shadow: 0 6px 24px rgba(24, 17, 38, 0.16);
-  font: 13px/1.45 Arial, sans-serif;
-}
-
-.light-theme .node-inspector {
-  background: white;
-  color: #262331;
-  color-scheme: light;
+  line-height: 1.45;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--paper);
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .node-inspector header, .node-expand {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
 
-.node-inspector header strong {
-  font-size: 16px;
-}
-
-.node-inspector span {
-  display: block;
-  opacity: 0.78;
-}
-
-.node-inspector button, .node-inspector select {
-  border-radius: 6px;
-  border: 1px solid rgba(140, 82, 255, 0.4);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  padding: 6px 10px;
-}
-
-.node-inspector header button {
-  border: 0;
-  font-size: 20px;
-  padding: 0 6px;
-}
-
-.node-expand select {
-  min-width: 0;
-  flex: 1;
-}
+.node-inspector header strong { font-size: 16px; }
+.node-inspector span { display: block; }
+.node-expand select { flex: 1; }
 
 .node-expand button {
-  background: #7441df;
-  color: white;
-}
-
-.node-inspector button:hover:not(:disabled) {
-  background: #6234bf;
-  color: white;
-}
-
-.node-expand button:disabled {
-  opacity: 0.5;
-  cursor: default;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 5px;
+  padding: 5px 10px;
 }
 
 .node-inspector ul {
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
   overflow-y: auto;
 }
 
 .node-inspector li {
-  border-top: 1px solid rgba(140, 82, 255, 0.2);
+  border-top: 1px solid var(--line);
   padding: 8px 0;
 }
 
-.graph-legend {
-  padding: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  background-color: rgba(255, 255, 255, 0.05);
-  margin-top: 1rem;
-  border-radius: 8px;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+.node-inspector li button {
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
-.legend-item {
-  display: flex;
-  align-items: center;
-  margin: 5px 10px;
-  transition: all 0.2s ease;
+@container (max-width: 575px) {
+  .node-inspector {
+    top: auto;
+    bottom: 8px;
+    right: 8px;
+    width: calc(100% - 16px);
+    max-height: 51%;
+  }
+
+  .topology-tools { bottom: 8px; left: 8px; }
+  .topology-tools:has(+ .node-inspector) { bottom: auto; top: 8px; }
 }
 
-.legend-item:hover {
-  transform: translateY(-2px);
-}
-
-.legend-color {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  margin-right: 8px;
-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.3);
-}
-
-.legend-label {
-  color: #e0e0e0;
-  font-size: 14px;
-  font-family: 'Arial', sans-serif;
-}
-
-/* Theme Toggle Button */
-.theme-toggle-button {
-  position: absolute;
-  bottom: 30px;
-  right: 30px;
-  padding: 6px;
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #e0e0e0;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 50%;
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
-  filter: grayscale(100%);
-}
-
-.theme-toggle-button:hover {
-  background-color: rgba(255, 255, 255, 0.2);
-}
-
-/* Light Theme Adjustments */
-.light-theme.graph-visualization-container {
-  background-color: #f0f0f0; /* Light grey container background */
-}
-
-.light-theme .graph-legend {
-  background-color: rgba(0, 0, 0, 0.05);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-}
-
-.light-theme .legend-label {
-  color: #333; /* Darker text for light background */
-}
-
-.light-theme .theme-toggle-button {
-  background-color: rgba(0, 0, 0, 0.6);
-  color: #333;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
-
-.light-theme .theme-toggle-button:hover {
-  background-color: rgba(0, 0, 0, 0.7); 
+@container (max-width: 425px) {
+  .topology-bar { padding: 0 10px; gap: 8px; }
+  .topology-bar span { display: none; }
 }

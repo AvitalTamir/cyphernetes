@@ -3,29 +3,41 @@ import { render, fireEvent, within } from '@testing-library/react';
 import { expect, test, describe, afterEach, vi } from 'vitest';
 import GraphVisualization from '../GraphVisualization';
 
-// Mock react-force-graph-2d
-vi.mock('react-force-graph-2d', () => ({
-  __esModule: true,
-  default: React.forwardRef(({ graphData, onNodeHover, onNodeClick }: any, ref: any) => {
-    React.useImperativeHandle(ref, () => ({ centerAt: vi.fn(), zoom: vi.fn() }));
-    return (
-      <div>
-        {graphData.nodes.map((node: any) => (
-          <button key={node.id} onMouseEnter={() => onNodeHover(node)} onClick={() => onNodeClick(node)}>{node.id}</button>
-        ))}
-      </div>
-    );
-  }),
-}));
-
 describe('GraphVisualization Component', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  test('renders GraphVisualization component', () => {
-    const { getByTestId } = render(
-      <GraphVisualization data={null} onNodeHover={() => {}} />
-    );
-    expect(getByTestId('graph-container')).toBeDefined();
+  test('distinguishes an empty editor from a query with no matches', () => {
+    const view = render(<GraphVisualization data={null} onNodeHover={vi.fn()} />);
+    expect(view.getByText('Run a query to map resources')).toBeDefined();
+    view.rerender(<GraphVisualization data='{"Nodes":[]}' onNodeHover={vi.fn()} />);
+    expect(view.getByText('No matching resources')).toBeDefined();
+  });
+
+  test('labels the shop trace and fits the map after zoom and keyboard inspection', () => {
+    const nodes = ['Ingress/shop', 'Service/checkout', 'Service/missing', 'EndpointSlice/checkout-abcd', 'Pod/checkout-1', 'Event/checkout-1.probe'];
+    const edge = (a: number, b: number, Type: string, Evidence?: string) => ({ From: nodes[a], To: nodes[b], Type, Evidence });
+    const data = JSON.stringify({
+      Nodes: nodes.map(id => ({ Kind: id.split('/')[0], Name: id.split('/')[1] })),
+      Edges: [edge(0, 1, 'ROUTE', 'shop.example.com/checkout references Service checkout'), edge(0, 2, 'ROUTE'),
+        edge(1, 3, 'SERVICE_HAS_ENDPOINTSLICE'), edge(1, 4, 'SERVICE_EXPOSE_POD'),
+        edge(3, 4, 'ENDPOINTSLICE_TARGET_POD'), edge(4, 5, 'POD_WARNING')],
+    });
+    const view = render(<GraphVisualization data={data} onNodeHover={vi.fn()} />);
+    const map = view.getByLabelText('Resource map');
+    const positions = nodes.map(name => view.getByRole('button', {name}).getAttribute('transform'));
+    expect(new Set(positions).size).toBe(6);
+    expect(view.getByText('/checkout')).toBeDefined();
+    expect(view.getByText('EndpointSlice')).toBeDefined();
+    expect(view.getByText('checkout-abcd')).toBeDefined();
+    const transform = () => map.querySelector('g')!.getAttribute('transform');
+    const fit = transform();
+    fireEvent.click(view.getByRole('button', {name: 'Zoom in'}));
+    expect(transform()).not.toBe(fit);
+    fireEvent.keyDown(view.getByRole('button', {name: 'Pod/checkout-1'}), {key: 'Enter'});
+    expect(view.getByRole('complementary')).toBeDefined();
+    fireEvent.click(view.getByRole('button', {name: 'Fit view'}));
+    expect(view.queryByRole('complementary')).toBeNull();
+    expect(transform()).toBe(fit);
   });
 
   test('keeps same-named resources and their neighbors separate by context and namespace', () => {
@@ -40,7 +52,7 @@ describe('GraphVisualization Component', () => {
     });
     const onNodeHover = vi.fn();
     const { getByRole, getAllByRole } = render(<GraphVisualization data={data} onNodeHover={onNodeHover} />);
-    expect(getAllByRole('button').map(button => button.textContent)).toEqual(expect.arrayContaining([
+    expect(getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(expect.arrayContaining([
       'east/Pod/prod/api', 'west/Pod/dev/api', 'east/Service/dev/api',
     ]));
     fireEvent.mouseEnter(getByRole('button', {name: 'east/Pod/dev/api'}));

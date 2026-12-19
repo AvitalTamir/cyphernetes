@@ -7,6 +7,16 @@ const open = () => fireEvent.click(button('Runbooks'));
 
 afterEach(() => localStorage.clear());
 
+it('focuses the name field and shows how to start an empty runbook', () => {
+  render(<Runbooks query="" onLoad={vi.fn()} />);
+  open();
+  expect(screen.getByRole('textbox', { name: 'Runbook name' })).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('open a .cypher file');
+  fireEvent.click(button('Close runbooks'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button('Runbooks')).toHaveFocus();
+});
+
 it('saves, updates, reopens and deletes a named runbook without submitting the editor', () => {
   const load = vi.fn();
   const submit = vi.fn();
@@ -23,6 +33,7 @@ it('saves, updates, reopens and deletes a named runbook without submitting the e
 
   render(editor(''));
   open();
+  expect(button('Shop')).toHaveTextContent('Check traffic');
   fireEvent.click(button('Shop'));
   expect(load).toHaveBeenCalledWith(text);
   expect(screen.queryByRole('dialog')).toBeNull();

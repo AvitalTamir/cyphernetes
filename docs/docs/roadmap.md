@@ -38,6 +38,10 @@ The [MCP server](./mcp.md) exposes read-only queries, schema descriptions, valid
 
 [Open a trace in the web client](./cli.md#investigate-a-path), expand a relationship and save the investigation as a read-only runbook. A teammate can replay it against the snapshot or a live cluster.
 
+## Web client design
+
+The [web client](./cli.md#reading-the-graph) shows a labeled resource map next to searchable findings and source data. Six themes cover the editor, map, history and runbooks.
+
 ## Next milestone
 
 Show how an agent investigates the same examples on the website, with links to the playground and MCP setup.

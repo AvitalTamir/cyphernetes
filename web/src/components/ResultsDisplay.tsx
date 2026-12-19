@@ -1,235 +1,149 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Light as SyntaxHighlighter } from 'react-syntax-highlighter';
 import json from 'react-syntax-highlighter/dist/esm/languages/hljs/json';
 import yaml from 'react-syntax-highlighter/dist/esm/languages/hljs/yaml';
-import { gradientDark, qtcreatorDark } from 'react-syntax-highlighter/dist/esm/styles/hljs';
-import * as jsYaml from 'js-yaml';
+import { dump } from 'js-yaml';
 import './ResultsDisplay.css';
 
 SyntaxHighlighter.registerLanguage('json', json);
 SyntaxHighlighter.registerLanguage('yaml', yaml);
+
+type Format = 'yaml' | 'json';
+type View = Format | 'findings';
+type Finding = { resource: string; status: 'warning' | 'unknown' | 'ok'; message: string };
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 interface ResultsDisplayProps {
   result: string | null;
   error: string | null;
   message?: string | null;
   darkTheme: boolean;
-  format: 'yaml' | 'json';
+  format?: Format;
+  filterManagedFields?: boolean;
+  onFilterChange?: (hide: boolean) => void;
 }
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+function StatusIcon({ status }: { status: Finding['status'] }) {
+  return (
+    <svg className={`result-icon result-${status}`} role="img" aria-label={status}
+      width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      {status === 'warning' ? <path d="M10 2 19 18H1L10 2Zm0 5.5v4m0 3v.1" /> : <>
+        <circle cx="10" cy="10" r="8" />
+        <path d={status === 'ok' ? 'm6 10 2.8 2.8L14 7.3' : 'M7.7 7.7a2.3 2.3 0 1 1 3.6 1.9c-.9.6-1.3.9-1.3 2m0 2.5v.1'} />
+      </>}
+    </svg>
+  );
+}
 
-const ResultsDisplay: React.FC<ResultsDisplayProps> = ({ result, error, message, darkTheme, format }) => {
-  const [originalData, setOriginalData] = useState<JsonValue | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [displayedResult, setDisplayedResult] = useState<string>('');
-  const [showNotification, setShowNotification] = useState<boolean>(false);
-  const [notificationMessage, setNotificationMessage] = useState<string>('');
-  const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const notificationIdRef = useRef<number>(0);
-  const lastResultRef = useRef<string | null>(null);
+// Keep the path to each match and the names of the resources containing it.
+function search(value: JsonValue, term: string): JsonValue | undefined {
+  if (!term) return value;
+  if (value === null || typeof value !== 'object') {
+    return String(value).toLowerCase().includes(term) ? value : undefined;
+  }
+  if (Array.isArray(value)) {
+    const matches = value.map(v => search(v, term)).filter((v): v is JsonValue => v !== undefined);
+    return matches.length ? matches : undefined;
+  }
+  const matches: Record<string, JsonValue> = Object.create(null);
+  for (const [key, child] of Object.entries(value)) {
+    const match = key.toLowerCase().includes(term) ? child : search(child, term);
+    if (match !== undefined) matches[key] = match;
+  }
+  if (!Object.keys(matches).length) return undefined;
+  return typeof value.name === 'string' ? { name: value.name, ...matches } : matches;
+}
 
-  // Handle message notifications
-  useEffect(() => {
-    if (message) {
-      showNotificationWithMessage(message);
-    }
-  }, [message]);
+function isFinding(item: JsonValue): item is Finding {
+  return !!item && typeof item === 'object' && !Array.isArray(item) &&
+    typeof item.message === 'string' && typeof item.resource === 'string' &&
+    (item.status === 'warning' || item.status === 'unknown' || item.status === 'ok');
+}
 
-  // Parse the input data once
-  useEffect(() => {
-    // Skip if the result hasn't changed
-    if (result === lastResultRef.current) {
-      return;
-    }
-    
-    lastResultRef.current = result;
-    
+export default function ResultsDisplay(props: ResultsDisplayProps) {
+  const { result, error, message, format = 'yaml' } = props;
+  const data = useMemo<JsonValue | undefined>(() => {
     if (result) {
-      try {
-        // First check if it's a plain string that doesn't look like JSON
-        if (
-          !result.trim().startsWith('{') && 
-          !result.trim().startsWith('[') &&
-          result.trim().length > 0
-        ) {
-          console.log('Detected non-JSON text response');
-          showNotificationWithMessage(result);
-          
-          // Still try to parse as JSON for the results panel
-          try {
-            const parsed = JSON.parse('{}');
-            setOriginalData(parsed);
-          } catch {
-            setOriginalData(null);
-          }
-          return;
-        }
-        
-        const parsed = JSON.parse(result);
-        
-        // Check if it's an empty object or contains only empty arrays
-        const isEmpty = 
-          typeof parsed === 'object' && 
-          (Object.keys(parsed).length === 0 || 
-           (Object.keys(parsed).length > 0 && 
-            Object.values(parsed).every(val => 
-              Array.isArray(val) && val.length === 0
-            )));
-        
-        // If the result is an empty object, show a notification
-        if (isEmpty && result.trim() === '{}') {
-          showNotificationWithMessage("Operation completed successfully.");
-        }
-        
-        setOriginalData(parsed);
-      } catch (e) {
-        // If parsing fails, it's likely a text response
-        console.log('Not JSON, treating as text response');
-        showNotificationWithMessage(result);
-        setOriginalData(null);
-      }
-    } else {
-      setOriginalData(null);
+      try { return JSON.parse(result); } catch { return undefined; }
     }
   }, [result]);
 
-  // Helper function to show notification with a message
-  const showNotificationWithMessage = (msg: string) => {
-    // Increment the notification ID to force a re-render
-    notificationIdRef.current += 1;
-    
-    setNotificationMessage(msg);
-    setShowNotification(false);
-    
-    // Force a re-render by using setTimeout
-    setTimeout(() => {
-      setShowNotification(true);
-      
-      // Clear any existing timer
-      if (notificationTimerRef.current) {
-        clearTimeout(notificationTimerRef.current);
-      }
-      
-      // Set a new timer to hide the notification after 3 seconds
-      notificationTimerRef.current = setTimeout(() => {
-        setShowNotification(false);
-      }, 3000);
-    }, 10);
-  };
+  if (error) return <div className="results-notice" role="alert"><StatusIcon status="warning" />{error}</div>;
+  if (data === undefined) {
+    return <div className="results-notice" role="status">
+      {message || result || <div><strong>No results yet</strong><p>Run a query to see matching resources.</p></div>}
+    </div>;
+  }
+  const list = data && typeof data === 'object' && !Array.isArray(data) ? data.findings : null;
+  const findings = Array.isArray(list) && list.every(isFinding) ? list : undefined;
+  const initial = findings ? 'findings' : format;
+  return <ResultViews key={initial} {...props} initial={initial} findings={findings} data={data} />;
+}
 
-  // Filter and format the data whenever search query changes or format changes
-  useEffect(() => {
-    if (!originalData) {
-      setDisplayedResult('');
-      return;
-    }
-
-    const filterObject = (obj: JsonValue, path: string[] = [], isArrayItem: boolean = false): JsonValue | null => {
-      if (typeof obj === 'string' || typeof obj === 'number' || typeof obj === 'boolean') {
-        return String(obj).toLowerCase().includes(searchQuery.toLowerCase()) ? obj : null;
-      }
-
-      if (Array.isArray(obj)) {
-        const filtered = obj
-          .map((item, index) => {
-            const result = filterObject(item, [...path, String(index)], true);
-            // Only include array items that have actual matches (not just a name)
-            if (result && typeof result === 'object' && !Array.isArray(result)) {
-              const hasOnlyName = Object.keys(result).length === 1 && 'name' in result;
-              return hasOnlyName ? null : result;
-            }
-            return result;
-          })
-          .filter((item): item is JsonValue => item !== null);
-        return filtered.length > 0 ? filtered : null;
-      }
-
-      if (obj && typeof obj === 'object') {
-        const filtered: { [key: string]: JsonValue } = {};
-        let hasMatch = false;
-
-        for (const [key, value] of Object.entries(obj)) {
-          // For nested objects, check if the key matches
-          if (key.toLowerCase().includes(searchQuery.toLowerCase())) {
-            filtered[key] = value;
-            hasMatch = true;
-          } else {
-            const result = filterObject(value, [...path, key], false);
-            if (result !== null) {
-              // If this is an array item and we found a match, include the name
-              if (isArrayItem && !('name' in filtered) && 'name' in obj) {
-                filtered['name'] = obj['name'];
-              }
-              filtered[key] = result;
-              hasMatch = true;
-            }
-          }
-        }
-
-        // Clean up empty objects
-        if (Object.keys(filtered).length === 0) {
-          return null;
-        }
-
-        return hasMatch ? filtered : null;
-      }
-
-      return null;
-    };
-
-    try {
-      const filteredData = searchQuery 
-        ? filterObject(originalData)
-        : originalData;
-
-      const formatted = format === 'yaml'
-        ? jsYaml.dump(filteredData)
-        : JSON.stringify(filteredData, null, 2);
-
-      setDisplayedResult(formatted);
-    } catch (e) {
-      console.error('Error formatting result:', e);
-      setDisplayedResult('Error formatting result');
-    }
-  }, [searchQuery, originalData, format]);
-
-  const theme = darkTheme ? qtcreatorDark : gradientDark;
-
-  if (error) return <div className="results-display error results-empty">{error}</div>;
-  if (!result) return <div className="results-display results-empty">No results yet</div>;
+function ResultViews({ data, initial, findings, result, message, darkTheme, filterManagedFields, onFilterChange }:
+  ResultsDisplayProps & { data: JsonValue; initial: View; findings?: Finding[] }) {
+  const id = useId();
+  const [view, setView] = useState(initial);
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const tabs: View[] = findings ? ['findings', 'yaml', 'json'] : ['yaml', 'json'];
+  const source = useMemo(() => {
+    if (view === 'findings') return;
+    const matches = search(data, term);
+    if (matches === undefined) return;
+    return view === 'yaml' ? dump(matches, { lineWidth: -1 }) : JSON.stringify(matches, null, 2);
+  }, [data, term, view]);
+  const rows = view === 'findings' && findings?.filter(f =>
+    [f.resource, f.status, f.message].some(text => text.toLowerCase().includes(term)));
+  const showFilter = view !== 'findings' && onFilterChange && filterManagedFields !== undefined &&
+    result?.includes('"metadata"');
 
   return (
-    <div className="results-display">
-      <div className="search-container">
-        <input
-          type="text"
-          placeholder="Search results..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="results-search-input"
-        />
-      </div>
-      <div className="left-panel-before"></div>
-      <div className="results-content">
-        <SyntaxHighlighter wrapLongLines language={format} style={theme} customStyle={{fontSize: '14px'}} height={'100%'}>
-          {displayedResult}
-        </SyntaxHighlighter>
-      </div>
-      <div className="bottom-controls">
-        <div className="left-panel-after"></div>
-      </div>
-      
-      {/* Floating notification with key to force re-render */}
-      {showNotification && (
-        <div className="info-notification" key={`notification-${notificationIdRef.current}`}>
-          <div className="notification-content">
-            <pre>{notificationMessage}</pre>
-          </div>
+    <div className="results-display" style={{ colorScheme: darkTheme ? 'dark' : 'light' }}>
+      <div className="results-tabs">
+        <div role="tablist" aria-label="Result view">
+          {tabs.map((tab, index) => (
+            <button key={tab} type="button" role="tab" id={`${id}-${tab}`} aria-selected={view === tab}
+              tabIndex={view === tab ? 0 : -1} aria-controls={id} onClick={() => setView(tab)}
+              onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const next = tabs[(index + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length];
+                setView(next);
+                document.getElementById(`${id}-${next}`)?.focus();
+              }}>
+              {tab === 'findings' ? 'Findings' : tab.toUpperCase()}
+            </button>
+          ))}
         </div>
-      )}
+        {showFilter && <label>
+          <input type="checkbox" checked={filterManagedFields} onChange={e => onFilterChange?.(e.target.checked)} />
+          Hide managed fields
+        </label>}
+      </div>
+      <label className="results-search">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <circle cx="6.5" cy="6.5" r="5" /><path d="m10 10 4.5 4.5" />
+        </svg>
+        <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+          aria-label="Search results" placeholder="Search results..." />
+      </label>
+      <div key={view} id={id} role="tabpanel" aria-labelledby={`${id}-${view}`} className="results-content" tabIndex={0}>
+        {message && <p role="status" className="results-notice">{message}</p>}
+        {rows && rows.length > 0 ? (
+          <ul className="result-findings">
+            {rows.map((f, index) => (
+              <li key={index}>
+                <StatusIcon status={f.status} />
+                <div><strong>{f.resource}</strong><p>{f.message}</p></div>
+              </li>
+            ))}
+          </ul>
+        ) : source !== undefined ? (
+          <SyntaxHighlighter wrapLongLines lineProps={() => ({})} language={view} useInlineStyles={false}>{source}</SyntaxHighlighter>
+        ) : <p className="results-notice" role="status">{term ? 'No matching results' : 'No findings'}</p>}
+      </div>
     </div>
   );
-};
-
-export default ResultsDisplay;
+}

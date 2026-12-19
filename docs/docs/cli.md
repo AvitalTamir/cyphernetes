@@ -220,9 +220,15 @@ Plain `web` uses your Kubernetes credentials and can make changes. Use `--dry-ru
 
 1. Run the third command from the repository root. The graph and findings include incomplete paths such as the missing Service referenced by `/offers`. The editor contains a query for the complete paths.
 2. Choose `Service/production/checkout` under **Inspect resource** or click it in the graph. Inspect the selector and EndpointSlice label. Choose `pods` and click **Expand**. This runs one new read, keeps the original graph and appends the statement to the editor.
-3. Edit a statement, select it and press Shift+Enter. With no selection, **Execute Query** runs all statements. Click **Trace ingress/shop** to restore the original investigation.
+3. Edit a statement, select it and press Shift+Enter. With no selection, **Run query** runs all statements. Click **Trace ingress/shop** to restore the original investigation.
 
 Prefix a single query with `EXPLAIN` to inspect its plan. Use `WATCH` to repeat a read every two seconds after the last request finishes. Editing the query, switching namespaces, an error or **Stop watching** ends polling. Use live data to see changes.
+
+### Reading the graph
+
+The left pane shows the query and its resource map. Use the arrow keys in **Inspect resource**, or focus a resource and press Enter to inspect it. Use the zoom controls to follow a branch and **Fit view** to see the entire graph again. The right pane lets you search trace findings or inspect the underlying YAML and JSON. **Hide results** gives the graph more space.
+
+Select the theme name in the top bar for a preview of **Light**, **Dark**, **Forest**, **Desert**, **Ocean** and **Autumn**. The choice applies to the entire client and is saved for this browser address. Fonts and interface assets ship with the binary.
 
 ### Save a runbook
 

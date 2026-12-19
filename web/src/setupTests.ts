@@ -1,5 +1,4 @@
 import '@testing-library/jest-dom';
-import 'vitest-canvas-mock';
 
 import { vi } from 'vitest';
 

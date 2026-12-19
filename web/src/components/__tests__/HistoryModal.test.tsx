@@ -1,49 +1,46 @@
-import React from 'react';
-import { render } from '@testing-library/react';
-import { describe, test, expect } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, test, expect, vi } from 'vitest';
 import HistoryModal from '../HistoryModal';
 
-describe('HistoryModal Component', () => {
-  // Regression: the history view must use the same extended Cypher grammar as
-  // the editor so multi-line (/* */) comments are highlighted consistently.
-  // Because the highlighter is rendered with an inline-style theme (dracula),
-  // token types are conveyed via inline color rather than a `.comment` class —
-  // so we assert the comment body shares the color of the `/*` opener. The
-  // stock `cypher` grammar would not tokenize `/* */` as a comment at all, so
-  // the interior text would not be a single comment-colored token.
-  test('highlights multi-line comments in history entries', () => {
-    const { container } = render(
-      <HistoryModal
-        isOpen={true}
-        onClose={() => {}}
-        history={['/*\n multi line\n*/\nMATCH (n) RETURN n']}
-        onSelectQuery={() => {}}
-      />
-    );
+describe('HistoryModal', () => {
+  const history = ['MATCH (s:Service) RETURN s', 'MATCH (p:Pod) RETURN p'];
+  const props = { isOpen: true, history, onSelectQuery: vi.fn(), onClose: vi.fn() };
 
-    const leafSpans = Array.from(container.querySelectorAll('span')).filter(
-      (s) => s.children.length === 0
-    ) as HTMLElement[];
+  test('uses the editor grammar for multi-line comments and query keywords', () => {
+    const { container } = render(<HistoryModal {...props} history={['/*\n multi line\n*/\nMATCH (n) RETURN n']} />);
+    const comments = Array.from(container.querySelectorAll('.token.comment'), token => token.textContent);
+    expect(comments.join('')).toMatch(/\/\*\s*multi line\s*\*\//);
+    expect(container.querySelector('.token.keyword')).toHaveTextContent('MATCH');
+  });
 
-    const opener = leafSpans.find((s) => s.textContent?.includes('/*'));
-    expect(opener, 'expected a `/*` comment token').toBeTruthy();
-    const commentColor = opener!.style.color;
-    expect(commentColor).not.toBe('');
+  test('searches and loads a query with the keyboard', () => {
+    render(<HistoryModal {...props} />);
+    const input = screen.getByRole('combobox', { name: 'Search history' });
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.change(input, { target: { value: 'service' } });
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSelectQuery).toHaveBeenCalledWith(history[0]);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
 
-    const body = leafSpans.find((s) => s.textContent?.includes('multi line'));
-    expect(body, 'expected the comment body to be a single token').toBeTruthy();
-    expect(body!.style.color).toBe(commentColor);
+  test('distinguishes an empty history from an empty search and closes on Escape', () => {
+    const view = render(<HistoryModal {...props} history={[]} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Queries you run');
+    view.rerender(<HistoryModal {...props} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'deployment' } });
+    expect(screen.getByRole('status')).toHaveTextContent('No matches');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onSelectQuery).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   test('renders nothing when closed', () => {
-    const { container } = render(
-      <HistoryModal
-        isOpen={false}
-        onClose={() => {}}
-        history={['MATCH (n) RETURN n']}
-        onSelectQuery={() => {}}
-      />
-    );
+    const { container } = render(<HistoryModal {...props} isOpen={false} />);
     expect(container.firstChild).toBeNull();
   });
 });

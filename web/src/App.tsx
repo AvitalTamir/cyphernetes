@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import ThemePicker, { savedTheme } from './components/ThemePicker';
 import QueryInput from './components/QueryInput';
 import ResultsDisplay from './components/ResultsDisplay';
 import GraphVisualization, { GraphNode } from './components/GraphVisualization';
@@ -48,9 +49,8 @@ function App() {
   const timer = useRef<number>();
   const request = useRef(0);
   const [filterManagedFields, setFilterManagedFields] = useState(true);
-  const [darkTheme, setDarkTheme] = useState(false);
-  const [format, setFormat] = useState<'yaml' | 'json'>('yaml');
-  const [queryTimestamp, setQueryTimestamp] = useState<number>(0);
+  const [theme, setTheme] = useState(savedTheme);
+  const dark = ['Dark', 'Forest', 'Ocean'].includes(theme);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -95,7 +95,8 @@ function App() {
     try {
       const report = await loadTrace(target);
       if (request.current !== id) return;
-      setEditor(report.query);
+      setEditor(report.query.replaceAll('->', '\n  ->').replace(' RETURN ', '\nRETURN '));
+      setIsPanelOpen(true);
       setQueryStatus(null);
       setRunbook(false);
       setOriginalQueryResult({
@@ -115,7 +116,7 @@ function App() {
     const queries = splitQueries(text);
     if (!queries.length) return;
     setError(null);
-    setQueryTimestamp(Date.now());
+    setIsPanelOpen(true);
     setIsLoading(true);
     const poll = async () => {
       const start = performance.now();
@@ -224,128 +225,57 @@ function App() {
     }
   }, [originalQueryResult, filterResults]);
 
-  const hasResults = originalQueryResult && originalQueryResult.result && Object.keys(JSON.parse(originalQueryResult.result)).length > 0;
-
   return (
-    <div className={`App ${!isPanelOpen ? 'left-sidebar-closed' : ''} ${isHistoryModalOpen ? 'history-modal-open' : ''}`}>
-      {!isPanelOpen && (
-        <button className="toggle-button" onClick={() => {
-          setIsPanelOpen(!isPanelOpen);
-          setTimeout(() => {
-            window.dispatchEvent(new Event('resize'));
-          }, 10);
-        }}>
-          {"→"}
-        </button>
-      )}
-      <div className={`left-panel ${!isPanelOpen ? 'closed' : ''} ${hasResults ? 'has-results' : ''}`}>
-        {isPanelOpen && (
-          <>
-            <button className="toggle-button panel-close-button" onClick={() => {
-              setIsPanelOpen(false);
-              setTimeout(() => {
-                window.dispatchEvent(new Event('resize'));
-              }, 10);
-            }}>
-              {"←"}
+    <main className={isPanelOpen ? 'App' : 'App focus-mode'}>
+      <QueryInput
+        value={editor}
+        onChange={changeEditor}
+        onTrace={showTrace}
+        onStop={stop}
+        watching={watching}
+        runbook={runbook}
+        onSubmit={(query, selected) => run(selected || query)}
+        isLoading={isLoading}
+        queryStatus={queryStatus}
+        isHistoryModalOpen={isHistoryModalOpen}
+        setIsHistoryModalOpen={setIsHistoryModalOpen}
+        isPanelOpen={isPanelOpen}
+        onShowResults={() => setIsPanelOpen(true)}
+        themePicker={<ThemePicker theme={theme} onChange={setTheme} />}
+      />
+      <section className="graph-panel" aria-label="Relationships">
+        <GraphVisualization
+          ref={graphRef}
+          dark={dark}
+          data={originalQueryResult?.graph ?? null}
+          onNodeHover={handleNodeHover}
+          onExpand={query => {
+            const previous = editor.trimEnd().replace(/^WATCH\s+/i, '');
+            changeEditor(previous ? previous + (previous.endsWith(';') ? '' : ';') + '\n' + query : query, true);
+            run(query, true);
+          }}
+        />
+      </section>
+      {isPanelOpen && (
+        <section className="results-panel" aria-label="Results">
+          <div className="panel-head">
+            <h2>Results</h2>
+            <button className="tool-button" aria-label="Hide results" title="Hide results" onClick={() => setIsPanelOpen(false)}>
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M12 3v14" />
+              </svg>
             </button>
-            <ResultsDisplay 
-              result={filteredResult} 
-              error={error}
-              darkTheme={darkTheme}
-              format={format}
-              key={`results-${queryTimestamp}`}
-            />
-            {hasResults && (
-              <div>
-              <div className="filter-options-container">
-                <label className="custom-checkbox small">
-                  <input
-                    type="checkbox"
-                    checked={filterManagedFields}
-                    onChange={(e) => setFilterManagedFields(e.target.checked)}
-                  />
-                  <span className="checkmark"></span>
-                  Filter Managed Fields
-                </label>
-                <label className="custom-checkbox small">
-                  <input
-                    type="checkbox"
-                    checked={darkTheme}
-                    onChange={(e) => setDarkTheme(e.target.checked)}
-                  />
-                  <span className="checkmark"></span>
-                  Flat Background
-                </label>
-              </div>
-              <div className="format-selector">
-                <label className="custom-radio">
-                  <input
-                    type="radio"
-                    name="format"
-                    value="yaml"
-                    checked={format === 'yaml'}
-                    onChange={(e) => setFormat('yaml')}
-                  />
-                  <span className="radio-mark"></span>
-                  YAML
-                </label>
-                <label className="custom-radio">
-                  <input
-                    type="radio"
-                    name="format"
-                    value="json"
-                    checked={format === 'json'}
-                    onChange={(e) => setFormat('json')}
-                  />
-                  <span className="radio-mark"></span>
-                  JSON
-                </label>
-              </div>
-            </div>
-            )}
-          </>
-        )}
-      </div>
-      <div className="right-panel">
-        <button className="toggle-button right-toggle" onClick={() => {
-            setIsPanelOpen(!isPanelOpen);
-            setTimeout(() => {
-            window.dispatchEvent(new Event('resize'));
-            }, 10);
-        }}>
-            {"→"}
-        </button>
-        <div className="query-input">
-          <QueryInput
-            value={editor}
-            onChange={changeEditor}
-            onTrace={showTrace}
-            onStop={stop}
-            watching={watching}
-            runbook={runbook}
-            onSubmit={(query, selected) => run(selected || query)}
-            isLoading={isLoading}
-            queryStatus={queryStatus}
-            isHistoryModalOpen={isHistoryModalOpen}
-            setIsHistoryModalOpen={setIsHistoryModalOpen}
-            isPanelOpen={isPanelOpen}
+          </div>
+          <ResultsDisplay
+            result={filteredResult}
+            error={error}
+            darkTheme={dark}
+            filterManagedFields={filterManagedFields}
+            onFilterChange={setFilterManagedFields}
           />
-        </div>
-        <div className="graph-visualization">
-          <GraphVisualization 
-            ref={graphRef}
-            data={originalQueryResult?.graph ?? null} 
-            onNodeHover={handleNodeHover}
-            onExpand={query => {
-              const previous = editor.trimEnd().replace(/^WATCH\s+/i, '');
-              changeEditor(previous ? previous + (previous.endsWith(';') ? '' : ';') + '\n' + query : query, true);
-              run(query, true);
-            }}
-          />
-        </div>
-      </div>
-    </div>
+        </section>
+      )}
+    </main>
   );
 }
 

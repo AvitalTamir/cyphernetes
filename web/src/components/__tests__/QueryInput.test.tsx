@@ -35,7 +35,7 @@ describe('QueryInput Component', () => {
     const textarea = screen.getByPlaceholderText('Your Cyphernetes query here...');
     fireEvent.change(textarea, { target: { value: 'MATCH (n) RETURN n' } });
 
-    const submitButton = screen.getByText('Execute Query');
+    const submitButton = screen.getByText('Run query');
     fireEvent.click(submitButton);
 
     expect(mockOnSubmit).toHaveBeenCalledWith('MATCH (n) RETURN n', null);

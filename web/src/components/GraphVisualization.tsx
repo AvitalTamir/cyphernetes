@@ -1,5 +1,4 @@
 import React, { useRef, useState, useEffect, useCallback, forwardRef, useImperativeHandle, useMemo } from 'react';
-import ForceGraph2D from 'react-force-graph-2d';
 import './GraphVisualization.css';
 
 export interface GraphNode {
@@ -14,8 +13,8 @@ export interface GraphNode {
 }
 
 interface Link {
-  source: string;
-  target: string;
+  source: GraphNode;
+  target: GraphNode;
   type: string;
   evidence: Set<string>;
 }
@@ -27,6 +26,7 @@ interface GraphData {
 
 interface GraphVisualizationProps {
   data: string | null;
+  dark?: boolean;
   onNodeHover: (highlightedNodes: Set<GraphNode>) => void;
   onExpand?: (query: string) => void;
 }
@@ -74,364 +74,274 @@ function ExpandNode({ node, onExpand }: { node: GraphNode; onExpand: (query: str
   );
 }
 
-const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(({ data, onNodeHover, onExpand }, ref) => {
-  const fgRef = useRef<any>();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
-
-  const updateDimensions = useCallback(() => {
-    if (containerRef.current) {
-      setDimensions({
-        width: containerRef.current.clientWidth,
-        height: containerRef.current.clientHeight,
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    updateDimensions();
-    window.addEventListener('resize', updateDimensions);
-    return () => window.removeEventListener('resize', updateDimensions);
-  }, [updateDimensions]);
-
-  const NODE_R = 8;
-  const graphData: GraphData = useMemo(() => {
-    if (!data) return { nodes: [], links: [] };
-
-    try {
-      const parsedData = JSON.parse(data);
-      const nodes = new Map<string, GraphNode>();
-      for (const node of parsedData.Nodes ?? []) {
-        const id = [node.Context, node.Kind, node.Namespace, node.Name].filter(Boolean).join('/');
-        const existing = nodes.get(id);
-        if (existing) {
-          existing.dataRefIds.add(node.Id);
-          continue;
-        }
+function parseGraph(data: string | null): GraphData {
+  const nodes = new Map<string, GraphNode>();
+  const links = new Map<string, Link>();
+  try {
+    const graph = data ? JSON.parse(data) : {};
+    for (const node of graph.Nodes ?? []) {
+      const id = [node.Context, node.Kind, node.Namespace, node.Name].filter(Boolean).join('/');
+      if (!nodes.has(id)) {
         nodes.set(id, {
           id, kind: node.Kind, name: node.Name, namespace: node.Namespace, context: node.Context,
-          dataRefIds: new Set([node.Id]), neighbors: [], links: [],
+          dataRefIds: new Set(), neighbors: [], links: [],
         });
       }
-
-      const links = new Map<string, Link>();
-      for (const edge of parsedData.Edges ?? []) {
-        const source = nodes.get(edge.From);
-        const target = nodes.get(edge.To);
-        const key = JSON.stringify([edge.From, edge.To, edge.Type]);
-        if (!source || !target) continue;
-        // A trace can include several routes to the same backend.
-        const link = links.get(key) ?? { source: edge.From, target: edge.To, type: edge.Type, evidence: new Set<string>() };
-        if (edge.Evidence) link.evidence.add(edge.Evidence);
-        if (links.has(key)) continue;
+      nodes.get(id)!.dataRefIds.add(node.Id);
+    }
+    for (const edge of graph.Edges ?? []) {
+      let source = nodes.get(edge.From);
+      let target = nodes.get(edge.To);
+      if (!source || !target) continue;
+      // A trace and a query can report the same relationship in opposite order.
+      const subject = edge.Type === 'ROUTE' ? 'INGRESS' : edge.Type.split('_')[0];
+      if (target.kind.toUpperCase() === subject) [source, target] = [target, source];
+      const key = JSON.stringify([source.id, target.id, edge.Type]);
+      let link = links.get(key);
+      if (!link) {
+        link = { source, target, type: edge.Type, evidence: new Set() };
         links.set(key, link);
         source.neighbors.push(target);
         target.neighbors.push(source);
         source.links.push(link);
         target.links.push(link);
       }
-
-      return { nodes: Array.from(nodes.values()), links: Array.from(links.values()) };
-    } catch (error) {
-      console.error("Failed to parse graph data:", error);
-      return { nodes: [], links: [] };
+      if (edge.Evidence) link.evidence.add(edge.Evidence);
     }
-  }, [data]);
+  } catch {
+    return { nodes: [], links: [] };
+  }
+  return { nodes: Array.from(nodes.values()), links: Array.from(links.values()) };
+}
 
-  // Define distinct colors for different node kinds
-  const getNodeColor = useCallback((node: any) => {
-    // Vibrant color palette for different node kinds
-    const colorMap: {[key: string]: string} = {
-      'Pod': '#4285F4',         // Google Blue
-      'Service': '#34A853',     // Google Green
-      'Deployment': '#FBBC05',  // Google Yellow
-      'StatefulSet': '#EA4335', // Google Red
-      'ConfigMap': '#8E44AD',   // Purple
-      'Secret': '#F39C12',      // Orange
-      'PersistentVolumeClaim': '#1ABC9C', // Turquoise
-      'Ingress': '#E74C3C',     // Bright Red
-      'Job': '#3498DB',         // Light Blue
-      'CronJob': '#2ECC71',     // Emerald
-      'Namespace': '#9B59B6',   // Amethyst
-      'ReplicaSet': '#E67E22',  // Carrot
-      'DaemonSet': '#16A085',   // Green Sea
-      'Endpoint': '#2980B9',    // Belize Hole
-      'Node': '#F1C40F',        // Sunflower
-    };
-    
-    return colorMap[node.kind] || (theme === 'dark' ? '#5555aa' : '#aaaaaa');
-  }, [theme]);
+const symbols: Record<string, [number, string]> = {
+  Ingress: [1, 'M3 12h5c5 0 3-7 8-7h5m-3-3 3 3-3 3M8 12c5 0 3 7 8 7h5m-3-3 3 3-3 3'],
+  Service: [2, 'M9 2h6v6H9zM2 16h6v6H2zm14 0h6v6h-6zM12 8v4m-7 4v-4h14v4'],
+  EndpointSlice: [3, 'm12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5'],
+  Pod: [4, 'm12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10'],
+  Event: [5, 'M12 2 1 21h22zM12 9v5m0 3v.2'],
+  Deployment: [1, 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z'],
+  ConfigMap: [5, 'M4 3h16v18H4zM8 8h8M8 12h8M8 16h4'],
+  Node: [3, 'M2 3h20v7H2zm0 11h20v7H2zM6 6v1m0 10v1'],
+};
 
-  const [highlightNodes, setHighlightNodes] = useState(new Set());
-  const [highlightLinks, setHighlightLinks] = useState(new Set());
-  const [hoverNode, setHoverNode] = useState(null);
+type Point = [number, number];
+
+// Each column is one hop farther from the root. Put the busiest branches
+// first, so siblings keep their order across refreshes and zoom levels.
+function layout({ nodes, links }: GraphData, vertical: boolean, availableWidth: number) {
+  const columns: GraphNode[][] = [];
+  const seen = new Set<GraphNode>();
+  const priority: Record<string, number> = { Ingress: 0, Service: 1, Deployment: 2 };
+  const roots = [...nodes].sort((a, b) => (priority[a.kind] ?? 3) - (priority[b.kind] ?? 3));
+  const perColumn = Math.ceil(Math.sqrt(nodes.length / (vertical ? 2 : 1)));
+  for (const root of roots) {
+    if (seen.has(root)) continue;
+    if (!links.length) {
+      if (!columns.length || columns[columns.length - 1].length === perColumn) columns.push([]);
+      columns[columns.length - 1].push(root);
+      continue;
+    }
+    seen.add(root);
+    const queue: [GraphNode, number][] = [[root, 0]];
+    for (let i = 0; i < queue.length; i++) {
+      const [node, depth] = queue[i];
+      (columns[depth] ??= []).push(node);
+      for (const neighbor of node.neighbors) {
+        if (seen.has(neighbor)) continue;
+        seen.add(neighbor);
+        queue.push([neighbor, depth + 1]);
+      }
+    }
+  }
+  const positions = new Map<GraphNode, Point>();
+  const step = vertical ? 96 : Math.max(165, Math.min(200, (availableWidth - 190) / Math.max(1, columns.length - 1)));
+  const rows = Math.max(1, ...columns.map(col => col.length));
+  const gap = !vertical && rows > 2 ? 134 : 164;
+  columns.forEach((col, i) => {
+    col.sort((a, b) => b.links.length - a.links.length);
+    col.forEach((node, j) => positions.set(node, [
+      (i - (columns.length - 1) / 2) * step, (j - (col.length - 1) / 2) * gap,
+    ]));
+  });
+  const length = (columns.length - 1) * step;
+  const breadth = (rows - 1) * gap;
+  return {
+    positions,
+    width: vertical ? breadth + 166 : length + 164,
+    height: vertical ? length + 62 : breadth + 112,
+  };
+}
+
+function linkLabel(link: Link) {
+  if (link.type === 'ROUTE') {
+    const route = Array.from(link.evidence)[0]?.match(/^[^/\s]*(\/\S+) references Service /)?.[1];
+    return route && route.length < 15 ? route : 'routes';
+  }
+  const verb = link.type.split('_')[1];
+  return ({ OWN: 'owns', EXPOSE: 'selects', HAS: 'has', TARGET: 'targets', WARNING: 'warning',
+    REFERENCE: 'references', INSPEC: 'uses', SCALE: 'scales' } as Record<string, string>)[verb] ?? '';
+}
+
+const initialView = { x: 0, y: 0, zoom: 1 };
+const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualizationProps>(
+  ({ data, onNodeHover, onExpand, dark }, ref) => {
+  const graph = useMemo(() => parseGraph(data), [data]);
+  const canvas = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 850, height: 410 });
+  const [view, setView] = useState(initialView);
   const [selected, setSelected] = useState<GraphNode | null>(null);
-  const isHighlightLocked = selected !== null;
-
-  const handleNodeHover = useCallback((node: any) => {
-    if (!isHighlightLocked) {
-      let newHighlightNodes: Set<GraphNode>;
-      if (node) {
-        newHighlightNodes = new Set([node, ...(node.neighbors || [])]);
-        setHighlightNodes(newHighlightNodes);
-        setHighlightLinks(new Set(node.links || []));
-      } else {
-        newHighlightNodes = new Set();
-        setHighlightNodes(newHighlightNodes);
-        setHighlightLinks(new Set());
-      }
-      setHoverNode(node || null);
-      onNodeHover(newHighlightNodes);
-    }
-  }, [onNodeHover, isHighlightLocked]);
-
-  const handleLinkHover = useCallback((link: any) => {
-    if (!isHighlightLocked) {
-      if (link) {
-        const newHighlightNodes = new Set([link.source, link.target]);
-        setHighlightNodes(newHighlightNodes);
-        setHighlightLinks(new Set([link]));
-        onNodeHover(newHighlightNodes);
-      } else {
-        setHighlightLinks(new Set());
-        setHighlightNodes(new Set());
-        onNodeHover(new Set());
-      }
-    }
-  }, [onNodeHover, isHighlightLocked]);
-
-  const handleNodeClick = useCallback((node: GraphNode & { x?: number; y?: number }) => {
-    const highlighted = new Set([node, ...node.neighbors]);
-    setHighlightNodes(highlighted);
-    setHighlightLinks(new Set(node.links));
-    setSelected(node);
-    onNodeHover(highlighted);
-    fgRef.current.centerAt(node.x, node.y, 1000);
-    fgRef.current.zoom(5, 1000);
-  }, [onNodeHover]);
-
-  const nodeCanvasObject = useCallback((node: any, ctx: CanvasRenderingContext2D, globalScale: number) => {
-    ctx.save();  // Save the current canvas state
-    const isDarkTheme = theme === 'dark';
-    const textColor = isDarkTheme ? 'white' : 'black';
-    const labelBackgroundColor = isDarkTheme ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.8)';
-    
-    // Set global alpha based on highlight state
-    ctx.globalAlpha = highlightNodes.size > 0
-      ? (highlightNodes.has(node) ? 1 : 0.05)
-      : isDarkTheme ? 0.8 : 0.9;
-
-    // Draw the node
-    ctx.beginPath();
-    ctx.arc(node.x, node.y, NODE_R, 0, 2 * Math.PI, false);
-    
-    // Create a radial gradient for 3D effect
-    const baseColor = getNodeColor(node);  // Use our custom color function
-    
-    // Ensure coordinates are finite numbers
-    const x = isFinite(node.x) ? node.x : 0;
-    const y = isFinite(node.y) ? node.y : 0;
-    
-    try {
-      // Adjust light source position for more pronounced 3D effect
-      const gradient = ctx.createRadialGradient(
-        x - NODE_R/2, y - NODE_R/2, 0,  // Light source position (more pronounced)
-        x, y, NODE_R * 1.2  // Slightly larger radius for better edge shading
-      );
-      
-      // Parse the base color to create lighter and darker versions
-      let r = 100, g = 100, b = 100; // Default values
-      
-      if (baseColor && typeof baseColor === 'string') {
-        if (baseColor.startsWith('#')) {
-          const hex = baseColor.slice(1);
-          r = parseInt(hex.slice(0, 2), 16) || r;
-          g = parseInt(hex.slice(2, 4), 16) || g;
-          b = parseInt(hex.slice(4, 6), 16) || b;
-        } else if (baseColor.startsWith('rgb')) {
-          const match = baseColor.match(/\d+/g);
-          if (match && match.length >= 3) {
-            r = parseInt(match[0]) || r;
-            g = parseInt(match[1]) || g;
-            b = parseInt(match[2]) || b;
-          }
-        }
-      }
-      
-      // Create lighter and darker versions for gradient with more contrast
-      const lighterColor = `rgba(${Math.min(r + 100, 255)}, ${Math.min(g + 100, 255)}, ${Math.min(b + 100, 255)}, 1)`;
-      const darkerColor = `rgba(${Math.max(r - 70, 0)}, ${Math.max(g - 70, 0)}, ${Math.max(b - 70, 0)}, 1)`;
-      
-      // Add color stops to gradient
-      gradient.addColorStop(0, lighterColor);
-      gradient.addColorStop(0.5, baseColor);
-      gradient.addColorStop(1, darkerColor);
-      
-      ctx.fillStyle = gradient;
-    } catch (error) {
-      // Fallback to solid color if gradient creation fails
-      console.warn("Gradient creation failed, using solid color", error);
-      ctx.fillStyle = baseColor;
-    }
-    
-    ctx.fill();
-
-    // Draw highlight ring if needed
-    if (highlightNodes.has(node)) {
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, NODE_R, 0, 2 * Math.PI, false);
-      if (isHighlightLocked) {
-        ctx.strokeStyle = "rgba(140, 82, 255, 0.7)";  // Purple from the gradient
-        ctx.lineWidth = 3;  // Slightly thicker line for locked highlights
-      } else {
-        // Add glow effect for hover
-        if (node === hoverNode) {
-          // Pink glow for hovered node
-          ctx.shadowColor = '#ff57e6';
-          ctx.shadowBlur = 15;
-          ctx.strokeStyle = 'rgba(255, 0, 217, 0.94)';
-        } else {
-          // Light blue for neighbors
-          ctx.shadowColor = '#03a9f4';
-          ctx.shadowBlur = 10;
-          ctx.strokeStyle = 'rgba(3, 169, 244, 0.6)';
-        }
-        ctx.lineWidth = 2;
-      }
-      ctx.stroke();
-      
-      // Reset shadow after drawing
-      ctx.shadowColor = 'transparent';
-      ctx.shadowBlur = 0;
-    }
-
-    // Draw node label
-    const label = node.kind.replace(/[^A-Z]/g, '');
-    ctx.font = '5px Sans-Serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = textColor;
-    ctx.fillText(label, node.x, node.y);
-
-    // Draw full label if highlighted
-    if (highlightNodes.has(node)) {
-      const fullLabel = node.id;
-      const largerFontSize = 14 / globalScale;
-      ctx.font = `${largerFontSize}px Sans-Serif`;
-      const textWidth = ctx.measureText(fullLabel).width;
-      const padding = 6 / globalScale;
-      const boxWidth = textWidth + padding * 2;
-      const boxHeight = largerFontSize + padding * 2;
-      
-      const labelX = node.x;
-      const labelY = node.y + NODE_R + boxHeight / 2 + 3 / globalScale + 1.5;
-
-      ctx.fillStyle = labelBackgroundColor;
-      ctx.fillRect(labelX - boxWidth / 2, labelY - boxHeight / 2, boxWidth, boxHeight);
-      ctx.fillStyle = textColor;
-      ctx.fillText(fullLabel, labelX, labelY);
-      ctx.globalAlpha = 1;
-    } else {
-        ctx.globalAlpha = isDarkTheme ? 0.05 : 0.1;
-    }
-
-    ctx.restore();  // Restore the canvas state
-    
-  }, [highlightNodes, hoverNode, isHighlightLocked, getNodeColor, theme]);
-
-  const linkCanvasObject = useCallback((link: any, ctx: CanvasRenderingContext2D) => {
-    ctx.save();  // Save the current canvas state
-    const isDarkTheme = theme === 'dark';
-    const linkBaseColor = isDarkTheme ? 'rgba(255, 255, 255, 0.6)' : 'rgba(0, 0, 0, 0.6)';
-    const linkHighlightMultiplier = isDarkTheme ? 0.45 : 0.6;
-    const linkFadeMultiplier = isDarkTheme ? 0.01 : 0.02;
-
-    ctx.beginPath();
-    ctx.moveTo(link.source.x, link.source.y);
-    ctx.lineTo(link.target.x, link.target.y);
-    ctx.strokeStyle = linkBaseColor;
-    ctx.lineWidth = 1;
-    
-    // Set global alpha based on highlight state
-    ctx.globalAlpha = highlightLinks.size > 0
-      ? (highlightLinks.has(link) ? linkHighlightMultiplier : linkFadeMultiplier)
-      : linkHighlightMultiplier;
-
-    ctx.stroke();
-
-    ctx.restore();  // Restore the canvas state
-  }, [highlightLinks, theme]);
-
-  const resetGraph = useCallback(() => {
-    setHighlightNodes(new Set());
-    setHighlightLinks(new Set());
-    setHoverNode(null);
-    setSelected(null);
-    if (fgRef.current) {
-      fgRef.current.centerAt();
-      fgRef.current.zoom(1, 1000);
-    }
-  }, []);
+  const [hover, setHover] = useState<GraphNode | Link | null>(null);
+  const drag = useRef<{ x: number; y: number; view: typeof initialView }>();
+  const vertical = size.width < 575;
+  const { positions, width, height } = useMemo(() => layout(graph, vertical, size.width), [graph, vertical, size.width]);
+  const point = (a: number, b: number): Point => vertical ? [b, a] : [a, b];
+  const fit = Math.max(.01, Math.min(1.15, (size.width - 26) / width, (size.height - 32) / height));
+  const scale = (selected ? Math.max(1, fit) : fit) * view.zoom;
+  const active = selected ?? hover;
+  const highlighted = related(active);
+  const highlightedLinks = new Set(active && 'links' in active ? active.links : [active]);
+  const arrow = React.useId();
 
   useEffect(() => {
-    if (selected && !graphData.nodes.includes(selected)) resetGraph();
-  }, [graphData, selected, resetGraph]);
+    if (!canvas.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width && height) setSize({ width, height });
+    });
+    observer.observe(canvas.current);
+    return () => observer.disconnect();
+  }, []);
 
-  const handleCanvasClick = useCallback(() => {
-    if (!selected) return;
-    resetGraph();
-    onNodeHover(new Set());
-  }, [selected, resetGraph, onNodeHover]);
+  const resetGraph = useCallback(() => {
+    setSelected(null);
+    setHover(null);
+    setView(initialView);
+  }, []);
+  useImperativeHandle(ref, () => ({ resetGraph }));
+  useEffect(resetGraph, [graph, resetGraph]);
 
-  useImperativeHandle(ref, () => ({
-    resetGraph
+  function related(item: GraphNode | Link | null) {
+    if (!item) return new Set<GraphNode>();
+    return new Set('neighbors' in item ? [item, ...item.neighbors] : [item.source, item.target]);
+  }
+
+  function highlight(item: GraphNode | Link | null) {
+    setHover(item);
+    onNodeHover(related(item));
+  }
+
+  function inspect(node: GraphNode | null) {
+    setSelected(node);
+    highlight(node);
+    setView(initialView);
+  }
+
+  const focus = selected && positions.get(selected);
+  const [focusX, focusY] = focus ? point(...focus) : [vertical ? 52 : 0, vertical ? 0 : 20];
+  const x = (size.width - (selected && !vertical ? 300 : 0)) / 2 - focusX * scale + view.x;
+  const y = (size.height - (selected && vertical ? size.height / 2 : 0)) / 2 - focusY * scale + view.y;
+  const zoom = (factor: number) => setView(prev => ({
+    x: prev.x * factor, y: prev.y * factor, zoom: prev.zoom * factor,
   }));
 
-  const toggleTheme = () => {
-    setTheme(prevTheme => (prevTheme === 'dark' ? 'light' : 'dark'));
-  };
-
   return (
-    <div ref={containerRef} className={`graph-visualization-container ${theme}-theme`}>
-      <button onClick={toggleTheme} className="theme-toggle-button" title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
-        {theme === 'dark' ? '☀️' : '🌙'}
-      </button>
-      <div className="graph-visualization" data-testid="graph-container">
-        <ForceGraph2D
-          ref={fgRef}
-          graphData={graphData}
-          nodeRelSize={NODE_R}
-          autoPauseRedraw={false}
-          linkWidth={(link: Link) => highlightLinks.has(link) ? 5 : 1}
-          linkDirectionalParticles={4}
-          linkDirectionalParticleWidth={(link: Link) => highlightLinks.has(link) ? 4 : 0}
-          nodeCanvasObjectMode={() => 'after'}
-          nodeCanvasObject={nodeCanvasObject}
-          onNodeHover={handleNodeHover}
-          onLinkHover={handleLinkHover}
-          onNodeClick={handleNodeClick}
-          onBackgroundClick={handleCanvasClick}
-          linkCanvasObject={linkCanvasObject}
-          linkCanvasObjectMode={() => 'after'}
-          nodeAutoColorBy="kind"
-          height={dimensions.height}
-          width={dimensions.width}
-          linkColor={theme === 'dark' ? "#ffffff" : "#000000"}
-          backgroundColor={theme === 'dark' ? "rgb(18,18,18)" : "rgb(240, 240, 240)"}
-          nodeLabel={""}
-        />
-        {graphData.nodes.length > 0 && (
-          <select className="resource-picker" aria-label="Inspect resource" value={selected?.id ?? ''}
-            onChange={event => {
-              const node = graphData.nodes.find(n => n.id === event.target.value);
-              if (node) handleNodeClick(node);
-              else handleCanvasClick();
-            }}>
+    <div className="topology" data-dark={dark} onKeyDown={event => { if (event.key === 'Escape') inspect(null); }}>
+      <div className="panel-head topology-bar">
+        <h2>Relationships</h2>
+        <span>{graph.nodes.length} {graph.nodes.length === 1 ? 'resource' : 'resources'}</span>
+        {graph.nodes.length > 0 && (
+          <select aria-label="Inspect resource" value={selected?.id ?? ''}
+            onChange={event => inspect(graph.nodes.find(n => n.id === event.target.value) ?? null)}>
             <option value="">Inspect resource…</option>
-            {graphData.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}
+            {graph.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}
           </select>
         )}
+      </div>
+      <div className="topology-map" data-testid="graph-container" ref={canvas}>
+        {!graph.nodes.length ? (
+          <div className="topology-empty">
+            <strong>{data ? 'No matching resources' : 'Run a query to map resources'}</strong>
+            {data ? 'Check the namespace and filters, then try again.' : <code>MATCH (s:Service)-&gt;(p:Pod) RETURN s, p</code>}
+          </div>
+        ) : <>
+          <svg className="topology-diagram" aria-label="Resource map"
+            onPointerDown={event => {
+              if (event.target !== event.currentTarget) return;
+              drag.current = { x: event.clientX, y: event.clientY, view };
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+            }}
+            onPointerMove={event => {
+              if (!drag.current) return;
+              const { x, y, view } = drag.current;
+              setView({ ...view, x: view.x + event.clientX - x, y: view.y + event.clientY - y });
+            }}
+            onPointerUp={event => {
+              if (drag.current && selected && Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y) < 3) inspect(null);
+              drag.current = undefined;
+            }}
+            onPointerCancel={() => { drag.current = undefined; }}>
+            <defs>
+              <marker id={arrow} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0 0L8 4L0 8Z" fill="var(--edge)" />
+              </marker>
+            </defs>
+            <g transform={`translate(${x} ${y}) scale(${scale})`}>
+              {graph.links.map((link, i) => {
+                const [a, b] = positions.get(link.source)!;
+                const [c, d] = positions.get(link.target)!;
+                const sign = c < a ? -1 : 1;
+                const bend = vertical ? 34 : 106;
+                const middle = a === c ? a + bend : (a + c) / 2;
+                const offset = a === c ? Math.sign(bend) * 26 : sign * 26;
+                const start = point(a + offset, b), end = point(c + (a === c ? offset : -offset), d);
+                const [lx, ly] = point(a === c ? a + (3 * bend + offset) / 4 : middle, (b + d) / 2);
+                return (
+                  <g key={i} className="topology-link" opacity={!active || highlightedLinks.has(link) ? 1 : .28}
+                    onMouseEnter={() => { if (!selected) highlight(link); }}
+                    onMouseLeave={() => { if (!selected) highlight(null); }}>
+                    <title>{Array.from(link.evidence).join('\n') || link.type}</title>
+                    <path d={`M${start} C${point(middle, b)} ${point(middle, d)} ${end}`} markerEnd={`url(#${arrow})`}/>
+                    {graph.nodes.length <= 16 && <text x={lx} y={ly + 4}>{linkLabel(link)}</text>}
+                  </g>
+                );
+              })}
+              {graph.nodes.map(node => {
+                const [nx, ny] = point(...positions.get(node)!);
+                const [color, symbol] = symbols[node.kind] ?? symbols.Node;
+                const maxChars = vertical ? 16 : 19;
+                return (
+                  <g key={node.id} transform={`translate(${nx} ${ny})`} className="topology-resource"
+                    style={{ color: `var(--node-${color})` }} opacity={!active || highlighted.has(node) ? 1 : .4}
+                    role="button" tabIndex={0} aria-label={node.id} aria-pressed={selected === node}
+                    onClick={() => inspect(node)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inspect(node); }
+                    }}
+                    onMouseEnter={() => { if (!selected) highlight(node); }}
+                    onMouseLeave={() => { if (!selected) highlight(null); }}>
+                    <title>{node.id}</title>
+                    <path className="topology-hex" d="M0-26 22.5-13V13L0 26-22.5 13V-13Z" />
+                    <path className="topology-symbol" d={symbol} transform="translate(-12 -12)" />
+                    <g transform={vertical ? 'translate(31 -3)' : 'translate(0 46)'} textAnchor={vertical ? 'start' : 'middle'}>
+                      <text>{node.name.length > maxChars ? node.name.slice(0, maxChars - 1) + '…' : node.name}</text>
+                      <text y="17" className="topology-kind">{node.kind}</text>
+                    </g>
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+          <div className="topology-tools">
+            <button aria-label="Zoom out" title="Zoom out" disabled={view.zoom < .55} onClick={() => zoom(.8)}>−</button>
+            <button aria-label="Zoom in" title="Zoom in" disabled={scale > 3} onClick={() => zoom(1.25)}>+</button>
+            <button aria-label="Fit view" title="Fit view" onClick={() => inspect(null)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M1.5 6V1.5H6M10 1.5h4.5V6M14.5 10v4.5H10M6 14.5H1.5V10" />
+              </svg>
+            </button>
+          </div>
+        </>}
         {selected && (
           <aside className="node-inspector" aria-label="Resource details">
             <header>
@@ -439,7 +349,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
                 <span>{[selected.context, selected.namespace, selected.kind].filter(Boolean).join(' / ')}</span>
                 <strong>{selected.name}</strong>
               </div>
-              <button aria-label="Close details" onClick={handleCanvasClick}>×</button>
+              <button aria-label="Close details" onClick={() => inspect(null)}>×</button>
             </header>
             {onExpand && !selected.context && selected.name && isKind(selected.kind) &&
               <ExpandNode key={selected.id} node={selected} onExpand={onExpand} />}
@@ -447,7 +357,7 @@ const GraphVisualization = forwardRef<{ resetGraph: () => void }, GraphVisualiza
               <ul aria-label="Connections">
                 {selected.links.map((link, i) => (
                   <li key={i}>
-                    <strong>{selected.neighbors[i].id}</strong>
+                    <button onClick={() => inspect(selected.neighbors[i])}>{selected.neighbors[i].id}</button>
                     {link.evidence.size > 0
                       ? Array.from(link.evidence, text => <span key={text}>{text}</span>)
                       : <span>{link.type.replace(/_/g, ' ').toLowerCase()}</span>}
