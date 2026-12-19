@@ -67,7 +67,7 @@
   color: var(--ink);
 }
 .namespace-selector button:hover, .namespace-selector [aria-pressed="true"], .suggestions button:hover,
-.suggestion-item.highlighted { color: var(--accent); background: var(--tint); }
+.suggestions [aria-selected="true"] { color: var(--accent); background: var(--tint); }
 .query-form {
   grid-area: editor;
   display: flex;
@@ -90,8 +90,8 @@
   color: var(--on-accent);
 }
 .submit-button:hover:not(:disabled) { filter: brightness(1.1); }
-.query-editor { position: relative; flex: 1; min-height: 0; }
-.query-textarea, .query-editor pre {
+.query-editor { position: relative; flex: 1; min-height: 0; font: 14px/23px var(--mono); }
+.query-textarea, .query-editor pre, .completion-mirror {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -99,7 +99,7 @@
   margin: 0;
   border: 0;
   padding: 13px 18px 13px 48px;
-  font: 14px/23px var(--mono);
+  font: inherit;
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -130,7 +130,43 @@
 }
 .query-textarea:focus { outline: none; box-shadow: inset 3px 0 var(--accent); }
 .query-textarea::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
-.suggestions { max-height: 168px; width: min(260px, 90%); font: 13px var(--mono); }
+.completion-mirror { visibility: hidden; overflow: hidden; }
+.completion-mirror span { display: inline-block; height: 1lh; vertical-align: top; }
+.completion-preview {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--muted);
+  opacity: .8;
+}
+.suggestions {
+  --menu-width: min(32ch, 100% - 8px);
+  width: var(--menu-width);
+  max-height: calc(6lh + 32px);
+  padding: 3px;
+  grid-template-columns: minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.suggestions button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.suggestions button span { overflow: hidden; text-overflow: ellipsis; }
+.suggestions strong { color: var(--accent); font-weight: 600; }
+.suggestions kbd {
+  font: 500 11px/16px "IBM Plex Sans", sans-serif;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 4px;
+  padding: 0 5px;
+}
 .editor-foot {
   display: flex;
   justify-content: space-between;
@@ -155,5 +191,5 @@
   .query-form .panel-head { flex-wrap: wrap; height: auto; padding-block: 8px; }
   .query-status { font-size: 11px; }
   .editor-tools .tool-button { padding: 0 6px; }
-  .query-textarea, .query-editor pre { font-size: 13px; }
+  .query-editor { font-size: 13px; }
 }

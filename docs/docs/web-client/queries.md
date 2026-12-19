@@ -52,13 +52,13 @@ File sessions, traces and [runbook replay](./runbooks.md) reject writes and `IN`
 
 ## Write and run queries
 
-The editor highlights [Cyphernetes syntax](../language.md) and suggests keywords, resource kinds and fields. Try typing `MATCH (p:Pod)` followed by `RETURN p.status.` on the next line.
+Type `MATCH (p:Pod) RETURN p.` to see Pod fields. The editor previews the selected completion at the cursor. Live clusters supply fields from OpenAPI. Offline sessions suggest fields found in the loaded objects.
 
-<img src="/img/web/suggestions.png" width="540" alt="Field completion offers conditions and phase for p.status." loading="lazy" />
+<img src="/img/web/suggestions.png" width="465" alt="The editor previews metadata after p. and lists apiVersion, kind, metadata, spec and status." loading="lazy" />
 
-- Use **↑** and **↓** to highlight a suggestion. Click it or press **Enter** to insert it. **Tab** accepts the highlighted suggestion or the first one.
+- Press **Tab** to accept the preview or **Esc** to dismiss it. Click an option or use **↑** and **↓** followed by **Enter**. Choosing `spec` continues with its fields, including `containers[*]`.
 - Select part of the text and press **Shift+Enter** to run just that selection. With no selection, **Run query** runs the entire editor.
-- Separate statements with `;`. The client runs them in order and combines the graphs and results. Give each statement distinct variable names to keep the output separate.
+- Separate [statements](../language.md) with `;`. The client runs them in order and combines the graphs and results. Give each statement distinct variable names to keep the output separate.
 - Check the status above the editor for the query count and elapsed time. On error, execution stops and **Results** shows the error. Earlier writes are not rolled back.
 
 ### Explain or watch a query

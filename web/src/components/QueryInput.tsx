@@ -1,4 +1,4 @@
-import React, { useState, useRef, KeyboardEvent, useEffect, useCallback } from 'react';
+import React, { useState, useRef, KeyboardEvent, useEffect, useLayoutEffect, useCallback } from 'react';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { fetchAutocompleteSuggestions } from '../api/queryApi';
 import cyphernetes, { CYPHER_LANGUAGE } from '../utils/cypherHighlight';
@@ -48,6 +48,7 @@ const QueryInput: React.FC<QueryInputProps> = ({
 }) => {
   const [localQuery, setLocalQuery] = useState('');
   const query = value ?? localQuery;
+  const editorText = query.replace(/\r\n?/g, '\n');
   const setQuery = onChange ?? setLocalQuery;
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [cursorPosition, setCursorPosition] = useState(0);
@@ -83,14 +84,6 @@ const QueryInput: React.FC<QueryInputProps> = ({
     localStorage.setItem('queryHistory', JSON.stringify(updatedHistory));
   };
 
-  useEffect(() => {
-    const lines = query.slice(0, cursorPosition).split('\n');
-    setSuggestionsPosition({
-      top: lines.length * 23 + 16 - (textareaRef.current?.scrollTop ?? 0),
-      left: lines[lines.length - 1].length * 8.4 + 48,
-    });
-  }, [cursorPosition, query]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading || watching) return;
@@ -100,111 +93,97 @@ const QueryInput: React.FC<QueryInputProps> = ({
     onSubmit(query, selectedText);
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && e.shiftKey) {
-      e.preventDefault();
-      handleSubmit(e);
-    } else if (e.key === 'Tab' && suggestions.length > 0) {
-      e.preventDefault();
-      if (suggestions.length > 0) {
-        insertSuggestion(suggestions[selectedSuggestionIndex !== -1 ? selectedSuggestionIndex : 0]);
-      }
-    } else if (e.key === 'ArrowDown' && suggestions.length > 0) {
-      e.preventDefault();
-      setSelectedSuggestionIndex((prevIndex) =>
-        prevIndex < suggestions.length - 1 ? prevIndex + 1 : prevIndex
-      );
-      scrollSuggestionIntoView(selectedSuggestionIndex + 1);
-    } else if (e.key === 'ArrowUp' && suggestions.length > 0) {
-      e.preventDefault();
-      setSelectedSuggestionIndex((prevIndex) => (prevIndex > 0 ? prevIndex - 1 : 0));
-      scrollSuggestionIntoView(selectedSuggestionIndex - 1);
-    } else if (e.key === 'Enter' && selectedSuggestionIndex !== -1) {
-      e.preventDefault();
-      insertSuggestion(suggestions[selectedSuggestionIndex]);
-    }
-  };
+  const prefix = editorText.slice(0, cursorPosition);
+  const word = prefix.match(/\w+(?:\[[\d*]*\]?)?$/)?.[0] ?? '';
+  const previewIndex = Math.max(0, selectedSuggestionIndex);
+  const active = suggestions[previewIndex];
+  const caretRef = useRef<HTMLSpanElement>(null);
+  const selectedRef = useRef<HTMLButtonElement>(null);
+  const pendingCursor = useRef<number | null>(null);
 
-  const scrollSuggestionIntoView = (index: number) => {
-    if (suggestionsRef.current) {
-      const suggestionItems = suggestionsRef.current.getElementsByClassName('suggestion-item');
-      if (suggestionItems[index]) {
-        suggestionItems[index].scrollIntoView({
-          behavior: 'smooth',
-          block: 'nearest',
-        });
-      }
-    }
-  };
-
-  const insertSuggestion = (suggestion: string) => {
-    const newQuery = query.slice(0, cursorPosition) + suggestion + query.slice(cursorPosition);
-    const newCursorPosition = cursorPosition + suggestion.length;
-
-    setQuery(newQuery);
-    setCursorPosition(newCursorPosition);
+  useLayoutEffect(() => {
     setSuggestions([]);
     setSelectedSuggestionIndex(-1);
-
-    // Update the cursor position in the textarea
-    if (textareaRef.current) {
-      textareaRef.current.setSelectionRange(newCursorPosition, newCursorPosition);
-    }
-};
-
-  const debouncedFetchSuggestions = useCallback(
-    debounce(async (query: string, position: number) => {
+    if (!isFocused || cursorPosition < 1 || /\s$/.test(prefix)) return;
+    // Don't complete a selection or insert a duplicate suffix inside a word.
+    if (/[\w.\[]/.test(editorText[cursorPosition] ?? '')) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       try {
-        const fetchedSuggestions = await fetchAutocompleteSuggestions(query, position);
-        // Ensure suggestions are unique
-        const uniqueSuggestions = Array.from(new Set(fetchedSuggestions));
-        setSuggestions(uniqueSuggestions);
-        setSelectedSuggestionIndex(-1);
+        const matches = await fetchAutocompleteSuggestions(editorText, cursorPosition);
+        if (cancelled) return;
+        const upper = /(?:^|\s)[A-Z]+$/.test(prefix);
+        setSuggestions(upper ? matches.map(s => s.toUpperCase()) : matches);
       } catch (error) {
-        console.error('Failed to fetch suggestions:', error);
+        if (!cancelled) console.error('Failed to fetch suggestions:', error);
       }
-    }, 300),
-    []
-  );
+    }, 120);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [editorText, cursorPosition, prefix, isFocused]);
 
-  useEffect(() => {
-    if (isFocused && query.trim()) debouncedFetchSuggestions(query, cursorPosition);
-    else setSuggestions([]);
-  }, [query, cursorPosition, isFocused, debouncedFetchSuggestions]);
+  // Measure with the same wrapping, font and tabs as the textarea.
+  useLayoutEffect(() => {
+    const field = textareaRef.current;
+    const caret = caretRef.current;
+    if (!field || !caret) return;
+    const place = () => {
+      const top = caret.offsetTop - field.scrollTop;
+      if (field.clientHeight && (top < 0 || top >= field.clientHeight)) {
+        setSuggestions([]);
+        return;
+      }
+      setSuggestionsPosition({ top, left: caret.offsetLeft - field.scrollLeft });
+    };
+    place();
+    field.addEventListener('scroll', place);
+    const observer = typeof ResizeObserver !== 'undefined' && new ResizeObserver(place);
+    if (observer) observer.observe(field);
+    return () => {
+      field.removeEventListener('scroll', place);
+      if (observer) observer.disconnect();
+    };
+  }, [suggestions]);
 
-  const handleQueryChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const newQuery = e.target.value;
-    const newPosition = e.target.selectionStart;
-    setQuery(newQuery);
-    setCursorPosition(newPosition);
+  useLayoutEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedSuggestionIndex]);
+
+  useLayoutEffect(() => {
+    if (pendingCursor.current !== null) {
+      textareaRef.current?.setSelectionRange(pendingCursor.current, pendingCursor.current);
+      pendingCursor.current = null;
+    }
+  }, [query]);
+
+  const insertSuggestion = (suffix: string) => {
+    const next = cursorPosition + suffix.length;
+    pendingCursor.current = next;
+    setQuery(prefix + suffix + editorText.slice(cursorPosition));
+    setCursorPosition(next);
+    setSuggestions([]);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Enter' && e.shiftKey) {
+      handleSubmit(e);
+    } else if (active && !e.shiftKey) {
+      if (e.key === 'Tab' || (e.key === 'Enter' && selectedSuggestionIndex >= 0)) {
+        insertSuggestion(active);
+      } else if (e.key === 'ArrowDown') {
+        setSelectedSuggestionIndex(Math.min(previewIndex + 1, suggestions.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        setSelectedSuggestionIndex(Math.max(selectedSuggestionIndex - 1, 0));
+      } else if (e.key === 'Escape') {
+        setSuggestions([]);
+      } else return;
+      e.preventDefault();
+    }
   };
 
   const handleCursorChange = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
-    const newPosition = e.currentTarget.selectionStart;
-    setCursorPosition(newPosition);
-  };
-
-  const isEndOfLine = () => {
-    if (textareaRef.current) {
-      const lines = query.split('\n');
-      const currentLineIndex = query.substr(0, cursorPosition).split('\n').length - 1;
-      const currentLine = lines[currentLineIndex];
-      return cursorPosition === query.length ||
-             (currentLineIndex < lines.length - 1 &&
-              cursorPosition === query.indexOf('\n', query.indexOf(currentLine)) - 1);
-    }
-    return false;
-  };
-
-  const suggestionsRef = useRef<HTMLDivElement>(null);
-
-  const handleSuggestionClick = (e: React.MouseEvent, suggestion: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    insertSuggestion(suggestion);
-    if (textareaRef.current) {
-      textareaRef.current.focus();
-    }
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    setCursorPosition(selectionStart === selectionEnd ? selectionStart : -1);
   };
 
   const fetchContextInfo = useCallback(async () => {
@@ -407,35 +386,53 @@ const QueryInput: React.FC<QueryInputProps> = ({
         <div className="query-editor">
           <SyntaxHighlighter language={CYPHER_LANGUAGE} useInlineStyles={false} wrapLines wrapLongLines
             lineProps={() => ({})} aria-hidden="true">
-            {query}
+            {editorText}
           </SyntaxHighlighter>
           <textarea
             ref={textareaRef}
             value={query}
             aria-label="Cyphernetes query"
-            onChange={handleQueryChange}
+            aria-autocomplete="both"
+            aria-controls={active ? 'query-suggestions' : undefined}
+            aria-activedescendant={active ? `suggestion-${previewIndex}` : undefined}
+            onChange={e => { setQuery(e.target.value); handleCursorChange(e); }}
             onKeyDown={handleKeyDown}
             onSelect={handleCursorChange}
             onScroll={event => {
               const pre = event.currentTarget.previousElementSibling;
               if (pre) pre.scrollTop = event.currentTarget.scrollTop;
             }}
-            onFocus={() => setIsFocused(true)}
+            onFocus={e => { setIsFocused(true); handleCursorChange(e); }}
             onBlur={() => setIsFocused(false)}
             placeholder="Your Cyphernetes query here..."
             disabled={isLoading}
             className="query-textarea"
             spellCheck="false"
           />
-          {isFocused && isEndOfLine() && suggestions.length > 0 && suggestions[0] !== '' && (
-            <div ref={suggestionsRef} className="suggestions" style={{...suggestionsPosition, left: `min(${suggestionsPosition.left}px, 100% - 260px)`}}>
-              {suggestions.map((suggestion, index) => (
-                <button type="button" key={suggestion} className={`suggestion-item ${index === selectedSuggestionIndex ? 'highlighted' : ''}`}
-                  onClick={e => handleSuggestionClick(e, suggestion)} onMouseDown={e => e.preventDefault()}>
-                  {suggestion}
-                </button>
-              ))}
-            </div>
+          {active && (
+            <>
+              <div className="completion-mirror" aria-hidden="true">{prefix}<span ref={caretRef} /></div>
+              {(!editorText[cursorPosition] || editorText[cursorPosition] === '\n') && (
+                <span className="completion-preview" aria-hidden="true" style={suggestionsPosition}>{active}</span>
+              )}
+              <div id="query-suggestions" className="suggestions" role="listbox" aria-label="Completions"
+                style={{
+                  top: `calc(${suggestionsPosition.top}px + 1lh)`,
+                  left: `clamp(4px, ${suggestionsPosition.left}px - ${word.length}ch - 12px, 100% - var(--menu-width) - 4px)`,
+                }}>
+                {suggestions.map((suggestion, index) => {
+                  const selected = index === previewIndex;
+                  return (
+                    <button key={suggestion} type="button" role="option" id={`suggestion-${index}`}
+                      ref={selected ? selectedRef : null} aria-selected={selected} tabIndex={-1}
+                      onMouseDown={e => e.preventDefault()} onClick={() => insertSuggestion(suggestion)}>
+                      <span><strong>{word}</strong>{suggestion.replace(/\.$/, '')}</span>
+                      {selected && <kbd aria-hidden="true">Tab</kbd>}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
         <div className="editor-foot">
@@ -460,16 +457,5 @@ const QueryInput: React.FC<QueryInputProps> = ({
     </>
   );
 };
-
-// Debounce function
-function debounce<F extends (...args: any[]) => any>(func: F, wait: number): (...args: Parameters<F>) => void {
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-  return (...args: Parameters<F>) => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-    timeoutId = setTimeout(() => func(...args), wait);
-  };
-}
 
 export default QueryInput;

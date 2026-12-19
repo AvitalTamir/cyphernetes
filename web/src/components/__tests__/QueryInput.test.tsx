@@ -27,6 +27,48 @@ describe('QueryInput Component', () => {
     expect(mockFetch).toHaveBeenCalledWith(`/api/autocomplete?query=${encodeURIComponent(prefix)}&position=${prefix.length}`);
   });
 
+  test('previews the missing suffix and accepts a field without moving past the next line', async () => {
+    render(<QueryInput onSubmit={vi.fn()} isLoading={false} queryStatus={null}
+      isHistoryModalOpen={false} setIsHistoryModalOpen={() => {}} isPanelOpen />);
+    const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+    const prefix = 'MATCH (p:Pod) RETURN p.s';
+    const tail = '\n// next line';
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: ['pec.', 'tatus.'] }) });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: prefix + tail, selectionStart: prefix.length, selectionEnd: prefix.length } });
+
+    expect((await screen.findAllByRole('option')).map(o => o.querySelector('span')?.textContent)).toEqual(['spec', 'status']);
+    expect(screen.getByText('pec.', { selector: '.completion-preview' })).toBeInTheDocument();
+    expect(field.value).toBe(prefix + tail);
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(screen.getByText('tatus.')).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe(prefix + 'tatus.' + tail);
+    expect(field.selectionStart).toBe(prefix.length + 'tatus.'.length);
+  });
+
+  test('ignores late replies and lets Escape dismiss a completion before Tab', async () => {
+    render(<QueryInput onSubmit={vi.fn()} isLoading={false} queryStatus={null}
+      isHistoryModalOpen={false} setIsHistoryModalOpen={() => {}} isPanelOpen />);
+    const field = screen.getByRole('textbox');
+    let resolve!: (value: unknown) => void;
+    const slow = new Promise(done => { resolve = done; });
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => slow })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ suggestions: ['etadata.'] }) });
+    fireEvent.focus(field);
+    const prefix = 'MATCH (p:Pod) RETURN p.';
+    fireEvent.change(field, { target: { value: prefix } });
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('/api/autocomplete?')));
+    fireEvent.change(field, { target: { value: prefix + 'm' } });
+    await screen.findByRole('listbox');
+    await act(async () => resolve({ suggestions: ['apiVersion'] }));
+    expect(screen.getByText('etadata.')).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(fireEvent.keyDown(field, { key: 'Tab' })).toBe(true);
+    expect(field).toHaveValue(prefix + 'm');
+  });
+
   test('submits query when button is clicked', () => {
     const mockOnSubmit = vi.fn();
     render(
