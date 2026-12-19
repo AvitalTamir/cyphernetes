@@ -116,7 +116,8 @@ const config: Config = {
           title: "Investigate",
           items: [
             {label: "Trace a route", to: "/docs/trace"},
-            {label: "Save a runbook", to: "/docs/cli#save-a-runbook"},
+            {label: "Web client", to: "/docs/web-client"},
+            {label: "Save a runbook", to: "/docs/web-client/runbooks"},
             {label: "Check a change", to: "/docs/checks"},
           ],
         },

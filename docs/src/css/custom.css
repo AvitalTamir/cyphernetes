@@ -76,6 +76,12 @@ html[data-theme="dark"] {
 .markdown h1:first-child { font-size: clamp(2rem, 4vw, 2.7rem); }
 .markdown td code { overflow-wrap: anywhere; white-space: normal; }
 .markdown pre { line-height: 1.65; }
+.markdown img[src^="/img/web/"] {
+  display: block;
+  margin: 1.5rem auto;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
 .menu__link { font-size: .94rem; }
 :focus-visible { outline: 2px solid var(--ifm-color-primary); outline-offset: 3px; }
 @media (max-width: 996px) {

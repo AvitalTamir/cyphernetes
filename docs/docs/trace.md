@@ -54,7 +54,7 @@ The first hop matches the EndpointSlice’s `kubernetes.io/service-name` label. 
 cyphernetes trace ingress/shop -n production -f examples/trace/shop.yaml --web
 ```
 
-Open the printed URL. Click a resource to inspect the fields behind each connection. Expand a relationship or edit the generated query, then [save a runbook](./cli.md#save-a-runbook).
+Open the printed URL. [Inspect the route in the web client](./web-client/relationships.md), expand the checkout Service and [save a runbook](./web-client/runbooks.md).
 
 ## Save the inputs
 

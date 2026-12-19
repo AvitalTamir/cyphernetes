@@ -1,0 +1,86 @@
+---
+sidebar_position: 1
+sidebar_label: Start and run queries
+slug: /web-client
+---
+
+# Use the web client
+
+Run queries in your browser, follow connections on a map and save an investigation to run again. The client ships with the [CLI](../installation.md). To try a query without installing anything, use the [playground](/playground).
+
+## Run your first query
+
+From the repository root, start with the checkout example.
+
+```bash
+cyphernetes web -f examples/trace/shop.yaml -n production
+```
+
+1. Open the address printed in the terminal. Check that the header says **offline**, **production** and **Read only**.
+2. Click **Try a Service to Pod query** below the empty editor. This fills in a query that keeps Services even if they have no matching Pods.
+3. Click **Run query** or press **Shift+Enter**. Under **Relationships**, the arrow shows that Service `checkout` selects Pod `checkout-1`. **Results** shows the names returned by the query.
+
+[<img src="/img/web/overview.png" width="1100" alt="Checkout Service linked to checkout-1 below the query, with the two names in YAML on the right" />](/img/web/overview.png)
+
+The selector matches. Is the Pod ready? [Open the checkout trace](./relationships.md) to check the endpoint and the Pod’s last warning.
+
+## Choose a data source
+
+The server listens on `127.0.0.1`. It tries port 8080 and the next nine ports if needed. Use `--port 0` for a free port. Stop it with **Ctrl+C** in the terminal.
+
+| Start with | Command | Behavior |
+| --- | --- | --- |
+| Manifests or a snapshot | `cyphernetes web -f ./manifests` | Read-only. Loads a file, directory or `-` for stdin once. Restart after edits. |
+| A live cluster | `cyphernetes web --context staging -n shop --dry-run` | Uses your Kubernetes credentials. You can toggle dry run in the header. |
+| A route | `cyphernetes trace service/checkout -n production --web` | Read-only. Starts with a Service or Ingress in one namespace. Add `-f` to trace offline. |
+
+### Namespace and permissions
+
+Click the namespace beside the context, then type to filter the list. Choose a namespace or **All namespaces** and run the query again. Changing namespace stops a watch and leaves the previous results on screen until you run again.
+
+<img src="/img/web/namespace.png" width="552" alt="Namespace menu with the production namespace selected and All namespaces available" loading="lazy" />
+
+Live sessions default to `default`. Use `-n` for one namespace or `-A` for all. File sessions start with all namespaces unless you pass `-n`. You cannot combine `-f` and `--context`. A trace needs one namespace.
+
+**Live sessions can change resources.** Start with `--dry-run` to preview writes. Check for **Dry run on** before you run a write. Click that button to turn it off or back on. Use one tab for writes. Tabs on the same server share the namespace and dry-run settings. Changes in another tab can leave this header out of date.
+
+<img src="/img/web/dry-run.png" width="461" alt="The replay test context in namespace shop with Dry run on" loading="lazy" />
+
+File sessions, traces and [runbook replay](./runbooks.md) reject writes and `IN` context switches. You can still edit the query in **Read only** mode.
+
+## Write and run queries
+
+The editor highlights [Cyphernetes syntax](../language.md) and suggests keywords, resource kinds and fields. Try typing `MATCH (p:Pod)` followed by `RETURN p.status.` on the next line.
+
+<img src="/img/web/suggestions.png" width="540" alt="Field completion offers conditions and phase for p.status." loading="lazy" />
+
+- Use **↑** and **↓** to highlight a suggestion. Click it or press **Enter** to insert it. **Tab** accepts the highlighted suggestion or the first one.
+- Select part of the text and press **Shift+Enter** to run just that selection. With no selection, **Run query** runs the entire editor.
+- Separate statements with `;`. The client runs them in order and combines the graphs and results. Give each statement distinct variable names to keep the output separate.
+- Check the status above the editor for the query count and elapsed time. On error, execution stops and **Results** shows the error. Earlier writes are not rolled back.
+
+### Explain or watch a query
+
+Prefix a read with `EXPLAIN` to see the plan, including the join rules, without listing objects.
+
+```graphql
+EXPLAIN MATCH (s:Service)->(p:Pod) RETURN p.metadata.name
+```
+
+Use `WATCH` to follow a live change. Run a single statement, selecting it first if the editor contains others.
+
+```graphql
+WATCH MATCH (s:Service {name: "checkout"})
+OPTIONAL MATCH (s)->(p:Pod)
+RETURN s.metadata.name, p.metadata.name, p.status.conditions
+```
+
+<img src="/img/web/watch.png" width="784" alt="A running WATCH query with Watching every 2s and the Stop watching button" loading="lazy" />
+
+The client waits two seconds after each response, then refreshes the results. An inspected resource stays selected while it still matches. Click **Stop watching** to keep the last result. Editing or loading a query, expanding a resource, changing namespace or hitting an error also stops polling. A file session always queries the copy loaded at startup.
+
+## Change the theme
+
+Click the theme name at the top right. Choose Light, Dark, Forest, Desert, Ocean or Autumn. The browser remembers your choice for this address and port.
+
+<img src="/img/web/themes.png" width="210" alt="All six theme swatches with Forest selected" loading="lazy" />

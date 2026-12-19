@@ -82,9 +82,9 @@ export default function Home() {
           <div className={styles.clientHeading}>
             <h2>Find the broken backend.</h2>
             <p>The checkout Pod failed its readiness probe with HTTP 503. The offers route points to a missing Service. Inspect both paths in the web client and save your queries as a runbook.</p>
-            <Link className={styles.textLink} to="/docs/trace#continue-in-the-browser">Run the checkout example</Link>
+            <Link className={styles.textLink} to="/docs/web-client/relationships">Run the checkout example</Link>
           </div>
-          <img src="/img/investigation.svg" loading="lazy" width="1200" height="700"
+          <img src="/img/web/trace.png" loading="lazy" width="1230" height="836"
             alt="The web client shows two issues on the shop Ingress. The offers Service is missing and the checkout Pod failed its readiness probe with HTTP 503."/>
         </section>
         <section className={styles.practice}>
