@@ -74,6 +74,7 @@ The server rejects writes, context switches, namespace overrides outside the sel
 | Tool | Input | Output |
 | --- | --- | --- |
 | `query` | `query` | Projected fields from a single read-only query |
+| `query_batch` | `queries` | Results from 1–8 independent reads in input order |
 | `describe` | `kind` | Schema fields and relationship rules. Files use observed fields |
 | `validate` | `query` | Query plan with resource kinds, filters, joins and projections. No object listing |
 | `explain_relationship` | `query` | Graph of matching objects with the reference or selector behind each connection |
@@ -81,37 +82,59 @@ The server rejects writes, context switches, namespace overrides outside the sel
 
 The client cannot supply filesystem paths to a tool. Responses larger than 256 KiB return an error. Select specific fields and add a limit. Validation checks syntax, variables, kinds and connections. A successful plan does not guarantee fields exist on every object or that you have permission to list them.
 
-## Agent comparison
+## Ask several questions in one call
 
-We asked six agents to investigate the same four questions in pairs. One agent in each pair used Cyphernetes MCP. The other used `kubectl get`. Both could use `jq`. Each pair queried the same local Kubernetes API fixture.
+Use `query_batch` when you can write each query before seeing any answers. Try these two questions against the sample shop.
 
-- What does the `front-door` Service select?
-- Which Ingress route reaches a preview Deployment? Give the host, path and selector fix.
-- Which Ingress points to a Service that selects no Pods? Correct the typo.
-- Which Deployment mounts `shared-settings`, and which Service and Ingress reach it?
-
-**Both tools answered all 12 questions correctly.** Across the three fixtures, the MCP agents exchanged 1,526 tokens with their tools and the kubectl agents exchanged 3,074. MCP took more calls, 15 versus 8.
-
-| Objects | Tool | Calls | Request tokens | Response tokens |
-| ---: | --- | ---: | ---: | ---: |
-| 240 | Cyphernetes | 7 | 251 | 418 |
-| 240 | kubectl | 4 | 436 | 707 |
-| 960 | Cyphernetes | 4 | 124 | 291 |
-| 960 | kubectl | 2 | 421 | 860 |
-| 2,400 | Cyphernetes | 4 | 134 | 308 |
-| 2,400 | kubectl | 2 | 342 | 308 |
-
-The largest fixture shows where the difference came from. Both agents received 308 tokens. The kubectl agent combined several resource lists and wrote the selector comparisons in `jq`. The MCP agent could express the joins as paths.
-
-```graphql
-MATCH (i:Ingress)->(s:Service)->(d:Deployment)->(c:ConfigMap {name: "shared-settings"})
-RETURN i.metadata.name, s.spec.selector, d.spec.template.spec.volumes, c.metadata.name
+```json
+{
+  "queries": [
+    "MATCH (s:Service) WHERE NOT (s)->(:Pod) RETURN s.metadata.name AS name",
+    "MATCH (s:Service {name:\"catalog\"})->(x) RETURN x.kind, x.metadata.name AS name"
+  ]
+}
 ```
 
-For a known Service selector, `kubectl get service front-door -n shop -o jsonpath='{.spec.selector}'` is enough. In our earlier ten-object trial, kubectl returned 208 tokens against MCP’s 646. The MCP agent requested two full graphs. Use `query` for specific fields and `explain_relationship` when you need evidence for each hop.
+The first result names `checkout`, the Service that selects no Pods. The second lists the five direct neighbors of `catalog` — two Pods, two Deployments and the `store` Ingress. Omitting the kind of `x` asks Cyphernetes to check every related kind it knows about. On a live cluster this can trigger [full schema discovery](./cli.md#startup-and-discovery).
+
+A batch runs up to eight reads in order. Identical Kubernetes list requests share one response within that call. The next call reads fresh data. A batch stops at the first error and identifies the failed query by number. The 256 KiB limit applies to the whole response.
+
+## Agent comparison
+
+### Find missing and connected resources
+
+Two agents queried the same 8,000-object fixture. Each got examples of its tool’s syntax and two questions.
+
+1. Which Services select no Pods?
+2. Which Ingresses, Pods and Deployments connect directly to Service `front-door`?
+
+**Both agents answered both questions correctly in one tool call.** The MCP agent paired [`WHERE NOT` and a kindless match](#ask-several-questions-in-one-call) in `query_batch`. The kubectl agent fetched four resource types together and joined them in `jq`.
+
+| Tool | Calls | Request tokens | Response tokens | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Cyphernetes MCP | 1 | 46 | 53 | 99 |
+| kubectl + jq | 1 | 200 | 33 | 233 |
+
+The difference came from writing the joins. The `jq` filter had to compare selectors against both Pod labels and Deployment templates, then check Ingress backends. Its output was shorter.
+
+One tool call can make several API requests. On replay, MCP made five resource reads and nine discovery requests, including four for OpenAPI. Kubectl made four resource reads and five discovery requests. For a known field, a direct command like `kubectl get service front-door -n shop -o jsonpath='{.spec.selector}'` is often enough.
+
+### Investigate four routing questions
+
+In an earlier trial, three pairs of agents checked a known selector, a preview route, a Service without Pods and a shared ConfigMap. Both tools scored **12 out of 12** across fixtures of 240, 960 and 2,400 objects.
+
+| Across the three fixtures | Tool calls | Tool tokens | Resource reads on replay | Discovery requests |
+| --- | ---: | ---: | ---: | ---: |
+| MCP, individual queries | 15 | 1,526 | 36 | 75 |
+| kubectl + jq | 8 | 3,074 | 27 | 15 |
+| MCP, batched replay | 6 | 1,517 | 21 | 30 |
+
+At the time, MCP accepted one query per call. The agents asked each question separately. Kubectl could combine lists in one call. To measure the effect of batching, we replayed the same four independent reads together on each fixture and kept every follow-up separate. The returned data matched the original queries. The last row measures that replay, with no new agent decisions. The wrapper started a new MCP process per call and reused kubectl’s discovery cache per fixture. A persistent MCP session can reuse discovery too.
 
 ### What the numbers cover
 
-One pair per size, with the same model and a nine-call limit per agent. We checked the answers against the generated fixtures and replayed all 23 calls, including one failed filter. Counts cover tool names, arguments and returned text. They exclude prompts, tool definitions, reasoning and final answers. These are synthetic cases with one match per question. Total agent cost and live cluster performance remain unmeasured.
+Each size used one pair of agents on a synthetic API with shuffled resource names. Both could use `jq`. We checked answers against the fixture and counted tool names, arguments and returned text. Prompts, tool definitions, reasoning and final answers are excluded. These trials don’t measure total cost or live cluster speed.
 
-[See the prompts, recorded calls and replay instructions](https://github.com/AvitalTamir/cyphernetes/tree/main/examples/benchmark).
+A full graph can also cost more to read. On our original ten-object sample the MCP agent requested two graphs and received 646 tokens against kubectl’s 208. Use `query` for specific fields and `explain_relationship` for evidence.
+
+[See the prompts, recorded calls, discovery counts and replay instructions](https://github.com/AvitalTamir/cyphernetes/tree/main/examples/benchmark).

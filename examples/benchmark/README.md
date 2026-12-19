@@ -36,7 +36,7 @@ uv run --with tiktoken python examples/benchmark/call.py "$trial" kubectl servic
 uv run --with tiktoken python examples/benchmark/call.py "$trial" query 'MATCH (s:Service {name:"front-door"}) RETURN s.spec.selector'
 ```
 
-## Task given to each pair
+## Four questions on 240 to 2,400 objects
 
 Use fresh sessions of the same model, one per tool per size. Each agent has access to the wrapper alone. Keep the generator, answer key, other agent and transcripts out of its context. Ask for evidence in at most nine calls while minimizing tool input and returned text. Both agents can append `--jq 'EXPRESSION'` to filter output with `jq -c`.
 
@@ -60,6 +60,33 @@ Both agents in each pair agreed on the following fields. In each case `front-doo
 | 30 | app-571029 | route-216739, shop-877572.example.com/store/388389, svc-126225, app-770487, workload-872246 | route-671858 → svc-191161, ap-876646 → app-876646 | route-127824 → svc-688508 → workload-781453 |
 | 120 | app-776911 | route-560259, shop-412397.example.com/store/606485, svc-683081, app-244156, workload-568189 | route-500657 → svc-318941, ap-866817 → app-866817 | route-668450 → svc-456628 → workload-534964 |
 | 300 | app-158170 | route-589020, shop-883709.example.com/store/965335, svc-823094, app-877696, workload-707936 | route-378389 → svc-855005, ap-592025 → app-592025 | route-917300 → svc-919722 → workload-672247 |
+
+## Two graph questions on 8,000 objects
+
+Start the server with `1000 86` in a fresh trial directory, then run `uv run --with tiktoken python examples/benchmark/call.py "$trial" replay 1000`. The [recorded calls](neighbors.jsonl) came from two new agents with separate copies of the same fixture. We gave each agent six calls, asked it to minimize calls and tokens and encouraged combining work. Both could filter with `jq -c`.
+
+> The synthetic shop holds 8,000 objects across Services, Pods, Ingresses, Deployments and ConfigMaps. All Services have non-empty equality selectors.
+>
+> 1. Which Services select no Pods? Give exact names.
+> 2. Which resources are directly connected to Service front-door? List every kind and name, considering Ingress backends, Pod labels and Deployment template labels.
+
+The kubectl agent got a multi-kind list and grouping example. The MCP agent got the syntax for `query_batch`, a kindless neighbor query for a different Service and a `WHERE NOT` pattern. Each had access only to the wrapper, without the other transcript or answer key. The exercise tests how the agents use these operations given syntax help.
+
+Both found `svc-762271`, and exactly three neighbors of `front-door` — `Pod/pod-188362`, `Deployment/workload-398719` and `Ingress/route-921099`. Compare with `missing.service` and the `control` fields in `answers.json`. MCP used 46 request and 53 response tokens. Kubectl used 200 and 33.
+
+## Replaying the four-question trials in batches
+
+Run `uv run --with tiktoken python examples/benchmark/call.py "$trial" replay-batch 30` on the 30-store fixture. Repeat with the other two sizes. This groups the first four MCP queries from each transcript into a single `query_batch` and keeps the three follow-up calls on the smallest fixture, including the failed filter. We compared the parsed batch entries with the individual results in order and checked each follow-up response.
+
+| Objects | Calls | Request tokens | Response tokens | Resource reads | Discovery |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 240 | 4 | 249 | 417 | 9 | 20 |
+| 960 | 1 | 122 | 290 | 6 | 5 |
+| 2,400 | 1 | 132 | 307 | 6 | 5 |
+
+The replay wrapper records `reads` for resource requests under `/namespaces/shop/` and `discovery` for the remaining GETs. In the original three fixtures, individual MCP queries made 36 resource reads and 75 discovery requests on replay. Batches made 21 and 30. Kubectl made 27 and 15. The wrapper starts a new MCP process per call and reuses the kubectl discovery cache within each fixture. A persistent MCP client can reuse discovery across calls.
+
+On the 8,000-object fixture the first MCP run made six resource reads. The final server reuses the identical Pod list inside the batch, bringing this to five on replay, plus nine discovery requests. The two Service requests have different field selectors. Kubectl made four resource reads and five discovery requests. Each tool returned the same answer before and after replay.
 
 ## Measurement
 

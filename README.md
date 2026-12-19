@@ -17,7 +17,9 @@ An agent can use the [read-only MCP server](docs/docs/mcp.md) to answer from [te
 
 ![The explain_relationship tool follows store to catalog and catalog-preview, then shows the selector and backend fields](docs/static/img/preview.gif)
 
-[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears. In [three agent trials](docs/docs/mcp.md#agent-comparison) with up to 2,400 objects, both tools answered all 12 questions correctly. Cyphernetes used about half as many tokens in tool requests and responses, across 15 calls to kubectl’s 8.
+[Run the query in your browser](https://cyphernet.es/playground#preview), add `track: stable` to the selector and check that the preview path disappears.
+
+An agent can also ask which Services select no Pods and what connects to a particular Service in one `query_batch` call. In an [8,000-object trial](docs/docs/mcp.md#agent-comparison), both agents answered both questions correctly in one call. Cyphernetes used 99 tokens for the request and response, compared with 233 for `kubectl` and `jq`.
 
 To build from source and open a sample trace, run these commands from the repository root.
 

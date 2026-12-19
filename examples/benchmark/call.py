@@ -42,7 +42,7 @@ def mcp(directory, tool, value):
             "clientInfo": {"name": "shop", "version": "1"},
         }, 1)
         send("notifications/initialized", {})
-        key = "kind" if tool == "describe" else "query"
+        key = {"describe": "kind", "query_batch": "queries"}.get(tool, "query")
         result = send("tools/call", {"name": tool, "arguments": {key: value}}, 2)
         return result["content"][0]["text"]
 
@@ -52,6 +52,8 @@ def call(directory, tool, original):
     jq = None
     if args[-2:-1] == ["--jq"]:
         args, jq = args[:-2], args[-1]
+    log = directory / "requests.log"
+    offset = log.stat().st_size if log.exists() else 0
     start = time.perf_counter()
     if tool == "kubectl":
         proc = subprocess.run(
@@ -63,7 +65,7 @@ def call(directory, tool, original):
         if proc.returncode:
             jq = None
     else:
-        output = mcp(directory, tool, *args)
+        output = mcp(directory, tool, args if tool == "query_batch" else args[0])
     if jq is not None:
         output = subprocess.run(["jq", "-c", jq], input=output, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True).stdout
@@ -71,20 +73,32 @@ def call(directory, tool, original):
     tokenize = tiktoken.get_encoding("o200k_base").encode_ordinary
     measurement = {"tool": tool, "args": original, "ms": elapsed,
                    "input": len(tokenize(" ".join([tool, *original]))), "tokens": len(tokenize(output))}
+    if log.exists():
+        paths = log.read_bytes()[offset:].splitlines()
+        measurement["reads"] = sum(b"/namespaces/shop/" in path for path in paths)
+        measurement["discovery"] = len(paths) - measurement["reads"]
     return measurement, output
 
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
     tool, *args = sys.argv[2:]
-    if tool == "replay":
-        if len(args) != 1 or args[0] not in ("30", "120", "300") or not (directory / "answers.json").exists():
-            sys.exit("replay needs a generated fixture and a size of 30, 120 or 300")
-        for line in Path(__file__).with_name("scaled.jsonl").read_text().splitlines():
-            saved = json.loads(line)
-            if saved["size"] == int(args[0]):
-                measured, output = call(directory, saved["tool"], saved["args"])
-                print(json.dumps({**measured, "output": output}))
+    if tool in ("replay", "replay-batch"):
+        if len(args) != 1 or args[0] not in ("30", "120", "300", "1000") or not (directory / "answers.json").exists():
+            sys.exit("replay needs a generated fixture and a size of 30, 120, 300 or 1000")
+        source = "neighbors.jsonl" if args[0] == "1000" else "scaled.jsonl"
+        runs = [json.loads(line) for line in Path(__file__).with_name(source).read_text().splitlines()]
+        runs = [run for run in runs if run["size"] == int(args[0])]
+        if tool == "replay-batch":
+            if args[0] == "1000":
+                sys.exit("the 1000-store trial already uses query_batch")
+            queries = [run["args"] for run in runs if run["tool"] == "query"]
+            # The first four reads are independent. Later calls depend on the answers.
+            runs = [{"tool": "query_batch", "args": [q[0] for q in queries[:4]]}]
+            runs.extend({"tool": "query", "args": q} for q in queries[4:])
+        for run in runs:
+            measured, output = call(directory, run["tool"], run["args"])
+            print(json.dumps({**measured, "output": output}))
     else:
         measured, output = call(directory, tool, args)
         print(output)

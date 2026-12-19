@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -713,11 +714,18 @@ func (q *QueryExecutor) executeSingleQuery(ast *Expression, namespace string, st
 							} else if len(pathParts) > 1 {
 								// Restore nested structure
 								nestedMap := currentMap
-								for i := 0; i < len(pathParts)-1; i++ {
-									if _, exists := nestedMap[pathParts[i]]; !exists {
-										nestedMap[pathParts[i]] = make(map[string]interface{})
+								for _, part := range pathParts[:len(pathParts)-1] {
+									// An earlier projection can point into the source object.
+									// Copy this level before adding a sibling field.
+									value := nestedMap[part]
+									child, ok := value.(map[string]any)
+									if value != nil && !ok {
+										return *results, fmt.Errorf("conflicting RETURN fields at %q", part)
 									}
-									nestedMap = nestedMap[pathParts[i]].(map[string]interface{})
+									next := make(map[string]any, len(child)+1)
+									maps.Copy(next, child)
+									nestedMap[part] = next
+									nestedMap = next
 								}
 								nestedMap[pathParts[len(pathParts)-1]] = result
 								continue
