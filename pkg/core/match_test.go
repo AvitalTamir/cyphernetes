@@ -149,6 +149,26 @@ func (p *recordCustomCreate) CreateK8sResource(kind, name, _ string, _ any, _ bo
 	return nil
 }
 
+func TestGraphKeepsSameKindInDifferentGroups(t *testing.T) {
+	p, err := manifest.Parse([]byte(`
+apiVersion: foo.example/v1
+kind: Policy
+metadata: {name: gate}
+---
+apiVersion: bar.example/v1
+kind: Policy
+metadata: {name: gate}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	result := executeTestQuery(t, q, "MATCH (a:policies.foo.example), (b:policies.bar.example) RETURN a, b")
+	if len(result.Graph.Nodes) != 2 || result.Graph.Nodes[0].Key() != "Policy.bar.example/default/gate" || result.Graph.Nodes[1].Key() != "Policy.foo.example/default/gate" {
+		t.Fatalf("expected two distinct policies, got %v", result.Graph)
+	}
+}
+
 func TestServiceInCustomGroup(t *testing.T) {
 	p, err := manifest.Parse([]byte(`
 apiVersion: v1
