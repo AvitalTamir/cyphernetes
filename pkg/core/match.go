@@ -42,7 +42,7 @@ func (row matchRow) path() string {
 	return path.String()
 }
 
-func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
+func (q *QueryExecutor) validateMatchKinds(c *MatchClause) error {
 	kinds := make(map[string]string)
 	for _, node := range c.Nodes {
 		props := node.ResourceProperties
@@ -61,7 +61,13 @@ func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
 		}
 		kinds[props.Name] = props.Kind
 	}
+	return nil
+}
 
+func (q *QueryExecutor) match(c *MatchClause, state *executionState) error {
+	if err := q.validateMatchKinds(c); err != nil {
+		return err
+	}
 	state.matchNodes = c.Nodes
 	objects := make(map[Node]*binding)
 	visited := make(map[string]bool)

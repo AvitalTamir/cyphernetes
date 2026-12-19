@@ -20,6 +20,14 @@ func (q *QueryExecutor) rewriteQueryForKindlessNodes(expr *Expression) (*Express
 				}
 			}
 
+			// Expansion rebuilds only relationships. Validate standalone
+			// occurrences of the same variable before they can be dropped.
+			if len(kindlessNodes) > 0 {
+				if err := q.validateMatchKinds(matchClause); err != nil {
+					return nil, err
+				}
+			}
+
 			// Collect relationships
 			relationships = append(relationships, matchClause.Relationships...)
 

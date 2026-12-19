@@ -93,6 +93,26 @@ func TestRepeatedVariableSelector(t *testing.T) {
 	}
 }
 
+func TestRejectConflictingKindsBeforeExpansion(t *testing.T) {
+	p := newHardeningProvider()
+	q, _ := NewQueryExecutor(p)
+	const pattern = "MATCH (s:Service)->(x), (s:Deployment) "
+	for _, clause := range []string{"RETURN x", "DELETE x"} {
+		ast, err := ParseQuery(pattern + clause)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clause == "RETURN x" {
+			if _, err := q.Explain(ast); err == nil || !strings.Contains(err.Error(), "conflicting kinds") {
+				t.Fatalf("expected conflicting kinds in plan, got %v", err)
+			}
+		}
+		if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "conflicting kinds") || len(p.deletes) > 0 {
+			t.Fatalf("expected conflict before execution, got %v, deletes %v", err, p.deletes)
+		}
+	}
+}
+
 func TestStableWatchResults(t *testing.T) {
 	p, err := manifest.Load("../../docs/static/playground/shop.yaml")
 	if err != nil {
