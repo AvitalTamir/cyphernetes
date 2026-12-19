@@ -7,10 +7,18 @@ on:
 
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      chart_tag:
+        description: Existing release tag to publish the Helm chart from
+        required: true
+        type: string
 
 jobs:
   release:
     if: github.event_name == 'push'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -36,15 +44,6 @@ jobs:
         docker push $IMG
         docker tag $IMG fatliverfreddy/cyphernetes-operator:latest
         docker push fatliverfreddy/cyphernetes-operator:latest
-    - name: Set up Helm
-      uses: azure/setup-helm@v3
-      with:
-        version: v3.12.0
-    - name: Package and push Helm chart
-      run: |
-        helm package operator/helm/cyphernetes-operator
-        echo ${{ secrets.PACKAGES_PUSH_TOKEN }} | helm registry login ghcr.io -u avitaltamir --password-stdin
-        helm push cyphernetes-operator-*.tgz oci://ghcr.io/avitaltamir/cyphernetes
     - name: Build CLI for all platforms
       env:
         VERSION: ${{ steps.get_version.outputs.VERSION }}
@@ -73,7 +72,7 @@ jobs:
       id: create_release
       uses: actions/create-release@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: ${{ github.ref }}
         release_name: ${{ github.ref }}
@@ -83,7 +82,7 @@ jobs:
       id: upload-release-asset-linux-amd64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps
         asset_path: ./dist/cyphernetes-linux-amd64
@@ -92,7 +91,7 @@ jobs:
     - name: Upload Release Asset - Linux ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./dist/cyphernetes-linux-arm64
@@ -102,7 +101,7 @@ jobs:
     - name: Upload Release Asset - Darwin AMD64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./dist/cyphernetes-darwin-amd64
@@ -112,7 +111,7 @@ jobs:
     - name: Upload Release Asset - Darwin ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./dist/cyphernetes-darwin-arm64
@@ -121,7 +120,7 @@ jobs:
     - name: Upload Release Asset - Windows AMD64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./dist/cyphernetes-windows-amd64
@@ -131,7 +130,7 @@ jobs:
     - name: Upload Release Asset - Windows ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./dist/cyphernetes-windows-arm64
@@ -142,7 +141,7 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Linux AMD64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-linux-amd64.tar.gz
@@ -152,7 +151,7 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Linux ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-linux-arm64.tar.gz
@@ -162,7 +161,7 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Darwin AMD64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-darwin-amd64.tar.gz
@@ -172,7 +171,7 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Darwin ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-darwin-arm64.tar.gz
@@ -182,7 +181,7 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Windows AMD64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-windows-amd64.tar.gz
@@ -192,12 +191,36 @@ jobs:
     - name: Upload Release Asset - kubectl-cypher Windows ARM64
       uses: actions/upload-release-asset@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.PACKAGES_PUSH_TOKEN }}
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         upload_url: ${{ steps.create_release.outputs.upload_url }}
         asset_path: ./release-packages/kubectl-cypher-windows-arm64.tar.gz
         asset_name: kubectl-cypher-windows-arm64.tar.gz
         asset_content_type: application/gzip
+
+  chart:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.chart_tag || github.ref_name }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: refs/tags/${{ env.TAG }}
+        persist-credentials: false
+    - uses: azure/setup-helm@v3
+      with:
+        version: v3.12.0
+    - name: Package and push Helm chart
+      env:
+        GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        helm package operator/helm/cyphernetes-operator
+        echo "$GHCR_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        helm push "cyphernetes-operator-${TAG#v}.tgz" oci://ghcr.io/avitaltamir/cyphernetes
 
   krew:
     if: github.event_name == 'release' && !github.event.release.prerelease
