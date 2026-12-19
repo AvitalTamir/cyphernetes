@@ -4,7 +4,7 @@ sidebar_position: 1
 
 # Installation
 
-Try the [playground](/playground) in your browser. For the CLI, local web client or MCP server, install the `cyphernetes` binary.
+Try the [playground](/playground) in your browser. For the CLI, [local web client](./web-client/queries.md) or MCP server, install the `cyphernetes` binary.
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';

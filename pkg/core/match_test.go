@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/avitaltamir/cyphernetes/pkg/provider/manifest"
@@ -92,6 +93,26 @@ func TestRepeatedVariableSelector(t *testing.T) {
 	}
 }
 
+func TestRejectConflictingKindsBeforeExpansion(t *testing.T) {
+	p := newHardeningProvider()
+	q, _ := NewQueryExecutor(p)
+	const pattern = "MATCH (s:Service)->(x), (s:Deployment) "
+	for _, clause := range []string{"RETURN x", "DELETE x"} {
+		ast, err := ParseQuery(pattern + clause)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if clause == "RETURN x" {
+			if _, err := q.Explain(ast); err == nil || !strings.Contains(err.Error(), "conflicting kinds") {
+				t.Fatalf("expected conflicting kinds in plan, got %v", err)
+			}
+		}
+		if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "conflicting kinds") || len(p.deletes) > 0 {
+			t.Fatalf("expected conflict before execution, got %v, deletes %v", err, p.deletes)
+		}
+	}
+}
+
 func TestStableWatchResults(t *testing.T) {
 	p, err := manifest.Load("../../docs/static/playground/shop.yaml")
 	if err != nil {
@@ -115,6 +136,36 @@ func TestStableWatchResults(t *testing.T) {
 				t.Fatalf("unchanged query %q returned %v then %v, err %v", query, want, got, err)
 			}
 		}
+	}
+}
+
+type recordCustomCreate struct {
+	*manifest.Provider
+	created string
+}
+
+func (p *recordCustomCreate) CreateK8sResource(kind, name, _ string, _ any, _ bool) error {
+	p.created = kind + "/" + name
+	return nil
+}
+
+func TestGraphKeepsSameKindInDifferentGroups(t *testing.T) {
+	p, err := manifest.Parse([]byte(`
+apiVersion: foo.example/v1
+kind: Policy
+metadata: {name: gate}
+---
+apiVersion: bar.example/v1
+kind: Policy
+metadata: {name: gate}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _ := NewQueryExecutor(p)
+	result := executeTestQuery(t, q, "MATCH (a:policies.foo.example), (b:policies.bar.example) RETURN a, b")
+	if len(result.Graph.Nodes) != 2 || result.Graph.Nodes[0].Key() != "Policy.bar.example/default/gate" || result.Graph.Nodes[1].Key() != "Policy.foo.example/default/gate" {
+		t.Fatalf("expected two distinct policies, got %v", result.Graph)
 	}
 }
 
@@ -144,5 +195,32 @@ metadata: {name: backend, labels: {app: web}}
 	result = executeTestQuery(t, q, "MATCH (s:services.foo.example), (c:core.services) RETURN s, c")
 	if len(result.Graph.Nodes) != 2 {
 		t.Fatalf("expected both Services, got %v", result.Graph)
+	}
+
+	result = executeTestQuery(t, q, `MATCH (s:Service), (s:svc {name: "web", namespace: "default"}), (s:core.services {namespace: "default", name: "web"}) RETURN s`)
+	if len(result.Graph.Nodes) != 1 || result.Graph.Nodes[0].Kind != "Service" {
+		t.Fatalf("aliases did not resolve to one Service: %v", result.Graph)
+	}
+	ast, err := ParseQuery("MATCH (s:core.services), (s:services.foo.example) DELETE s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Execute(ast, "default"); err == nil || !strings.Contains(err.Error(), "conflicting kinds") {
+		t.Fatalf("expected conflicting kinds, got %v", err)
+	}
+
+	recorder := &recordCustomCreate{Provider: p}
+	q, _ = NewQueryExecutor(recorder)
+	q.discovery.base = []RelationshipRule{{
+		KindA: "services.foo.example", KindB: "pods", Relationship: "CUSTOM",
+		MatchCriteria: []MatchCriterion{{FieldA: "$.metadata.name", FieldB: "$.metadata.name", ComparisonType: ExactMatch}},
+	}}
+	executeTestQuery(t, q, "MATCH (p:Pod) CREATE (p)->(s:services.foo.example)")
+	if recorder.created != "services.foo.example/backend" {
+		t.Fatal(recorder.created)
+	}
+	executeTestQuery(t, q, "MATCH (s:services.foo.example) CREATE (s)->(p:Pod)")
+	if recorder.created != "Pod/web" {
+		t.Fatal(recorder.created)
 	}
 }

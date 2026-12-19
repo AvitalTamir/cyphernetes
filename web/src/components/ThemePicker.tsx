@@ -40,7 +40,7 @@ export default function ThemePicker({ theme, onChange }: { theme: string; onChan
         </svg>
         <span>{theme}</span>
       </summary>
-      <div className="theme-list" role="group" aria-label="Theme">
+      <div className="picker-list" role="group" aria-label="Theme">
         {themes.map(name => (
           <button key={name} type="button" aria-pressed={theme === name} onClick={() => { onChange(name); close(); }}>
             <span className="swatch" data-theme={name.toLowerCase()} />{name}
